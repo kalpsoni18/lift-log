@@ -38,12 +38,15 @@ set_versions "$APP_DIR/App/Info.plist"
 WIDGET=no
 if [ "${SKIP_WIDGET:-}" != "1" ]; then
   echo "::group::Add widget"
-  cp native/ios/App/MainViewController.swift native/ios/App/WidgetBridgePlugin.swift native/ios/App/App.entitlements "$APP_DIR/App/"
-  rm -rf "$APP_DIR/LiftLogWidget" && cp -R native/ios/LiftLogWidget "$APP_DIR/LiftLogWidget"
-  set_versions "$APP_DIR/LiftLogWidget/Info.plist"
-  sed -i '' 's/customClass="CAPBridgeViewController" customModule="Capacitor"/customClass="MainViewController" customModule="App" customModuleProvider="target"/' "$APP_DIR/App/Base.lproj/Main.storyboard"
   WIDGET_OK=1
-  ruby ci/add_widget.rb || WIDGET_OK=0
+  (
+    set -e
+    cp native/ios/App/MainViewController.swift native/ios/App/WidgetBridgePlugin.swift native/ios/App/App.entitlements "$APP_DIR/App/"
+    rm -rf "$APP_DIR/LiftLogWidget" && cp -R native/ios/LiftLogWidget "$APP_DIR/LiftLogWidget"
+    set_versions "$APP_DIR/LiftLogWidget/Info.plist"
+    sed -i '' 's/customClass="CAPBridgeViewController" customModule="Capacitor"/customClass="MainViewController" customModule="App" customModuleProvider="target"/' "$APP_DIR/App/Base.lproj/Main.storyboard"
+    ruby ci/add_widget.rb
+  ) || WIDGET_OK=0
   echo "::endgroup::"
   if [ "$WIDGET_OK" = 1 ] && build; then
     WIDGET=yes
