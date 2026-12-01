@@ -1,0 +1,9 @@
+{
+  "appId": "com.kalpsoni.liftlog",
+  "appName": "Lift Log",
+  "webDir": "www",
+  "backgroundColor": "#eef1f5",
+  "ios": {
+    "contentInset": "never"
+  }
+}
