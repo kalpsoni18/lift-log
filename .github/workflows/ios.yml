@@ -3,7 +3,7 @@ name: Build iOS app (IPA)
 on:
   push:
     branches: [main]
-    paths-ignore: ["README.md", "PLAN.md"]
+    paths-ignore: ["README.md", "PLAN.md", "altstore/**"]
   workflow_dispatch:
     inputs:
       skip_widget:
@@ -73,3 +73,15 @@ jobs:
             Home-screen widget included: ${{ steps.build.outputs.widget }}
           files: LiftLog.ipa
           make_latest: true
+
+      - name: Update AltStore source
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          python3 ci/make_source.py LiftLog.ipa "$VERSION" "${{ github.run_number }}" "${{ github.repository }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add altstore/source.json
+          git commit -m "AltStore source: $VERSION [skip ci]" || exit 0
+          git pull --rebase origin main
+          git push origin HEAD:main

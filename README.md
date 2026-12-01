@@ -28,9 +28,17 @@ iPhone app (local-first) ──sync──▶ Supabase (nobs-money project)
 
 ## Install with AltStore
 
-1. Every push to `main` runs **Build iOS app (IPA)** (about 8–12 min) and publishes `LiftLog.ipa` on the **Releases** page.
-2. On your iPhone, open Releases in Safari, download `LiftLog.ipa`, then **Share → AltStore**.
-3. Add the widget: long-press the home screen → **+** → Lift Log.
+**AltStore source (recommended):** in AltStore open **Sources → + (Add Source)** and paste
+
+```
+https://raw.githubusercontent.com/kalpsoni18/lift-log/main/altstore/source.json
+```
+
+Then open **Browse → Lift Log → Free/Install**. New builds show up as updates in AltStore.
+
+**Manual:** every push to `main` runs **Build iOS app (IPA)** (about 8–12 min) and publishes `LiftLog.ipa` on the **Releases** page. Download it on your iPhone in Safari, then **Share → AltStore**.
+
+Add the widget: long-press the home screen → **+** → search **Lift Log**.
 
 Free Apple ID limits: AltStore refreshes apps every 7 days, and each sideloaded app counts toward the 3-app limit. The widget extension uses one extra App ID, and free accounts get 10 App IDs per 7 days. If the widget step fails in CI, the build falls back to the app on its own, and the release notes say whether the widget is included. You can also force an app-only build from **Actions → Build iOS app → Run workflow → Build without the home-screen widget**.
 
@@ -49,5 +57,6 @@ To update: install the newer IPA over the old one in AltStore. Your data stays.
 | `www/config.js` | Supabase URL and publishable key. Set the URL to `""` for phone-only |
 | `www/vendor/` | Capacitor core and supabase-js browser builds |
 | `native/ios/` | Widget extension (SwiftUI) and the `WidgetBridge` plugin that passes data to it through an App Group |
+| `altstore/source.json` | AltStore source, rewritten by CI after each build (`ci/make_source.py`) |
 | `ci/build-ios.sh`, `ci/add_widget.rb` | Add the widget to the generated Xcode project, build unsigned, ad-hoc sign with entitlements, package the IPA |
 | `.github/workflows/` | IPA build and Pages deploy |
