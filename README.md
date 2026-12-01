@@ -1,44 +1,53 @@
 # Lift Log
 
-Kalp's workout logbook for iPhone, built from the trainer's 5-day split (Legs, Chest & Shoulders, Arms + Forearms, Back + Forearms, Shoulders & Arms).
+Kalp's workout tracker for iPhone, built around the trainer's 5-day split.
 
-- Log sets and reps, with last session's numbers shown on every exercise
-- Send today's workout to the trainer through the iOS share sheet (WhatsApp, iMessage)
-- Sunday check-ins: weight, waist, arm
-- Import history from the Claude Lift Log CSV, plus backup and restore
+| Tab | What it does |
+|---|---|
+| **Log** | Picks today's session from the plan, shows last time's numbers on every exercise, starts a 90 s rest timer when you tick a set, and flags new PRs when you finish |
+| **History** | Every workout, with PR badges. **Send** shares a WhatsApp-ready summary through the iOS share sheet |
+| **Progress** | Sessions this week vs plan, week streak, PRs in the last 30 days, workouts per week, and a top-set + estimated 1-rep-max chart per exercise |
+| **Body** | Weight, waist and arm check-ins with trend charts |
+| **More** | Sign in for sync, current plan, CSV import from the Claude Lift Log, backup and restore |
 
-All data stays on the phone. There is no account and no server.
+Home-screen widget (small and medium): today's workout, done or not, this week's sessions against the plan, and the last workout.
 
-## Install on iPhone with AltStore
+## How the pieces connect
 
-1. Push this repo to GitHub. The **Build iOS app (IPA)** action runs automatically (about 5–10 minutes).
-2. On your iPhone, open the repo's **Releases** page in Safari and download `LiftLog.ipa` from the latest release.
-3. Tap the download, then **Share → AltStore**. You can also open AltStore → **My Apps → +** and pick the IPA from Files.
-4. AltStore signs it with your Apple ID and installs it.
+```
+iPhone app (local-first) ──sync──▶ Supabase (nobs-money project)
+                                     ├─ liftlog_records  workouts + check-ins (one row each)
+                                     └─ liftlog_plans    the current plan, versioned
+                                           ▲
+                         Claude (Supabase connector) reads your log and writes new plans
+```
 
-Free Apple ID limits: AltStore has to refresh the app every 7 days (it does this in the background when AltServer is on the same Wi-Fi), and you can have 3 sideloaded apps at once. A refresh keeps your data. **Deleting the app deletes your data**, so use Data → Share backup now and then.
+- The app works offline and keeps everything on the phone. When you're signed in, it pushes changes about 1.5 s after each save and pulls on launch.
+- Sign in with your **NoBS Money** email and password. Row-level security limits each account to its own rows.
+- **New plan:** send it to Claude in chat. Claude writes it to `liftlog_plans` with a higher `version`, and the app switches to it on the next sync. No rebuild needed. See [PLAN.md](PLAN.md) for the format.
 
-To update: push a change (or run the action by hand from the **Actions** tab), download the new IPA and install it over the old one in AltStore. Your data stays.
+## Install with AltStore
 
-## Move history over from the Claude version
+1. Every push to `main` runs **Build iOS app (IPA)** (about 8–12 min) and publishes `LiftLog.ipa` on the **Releases** page.
+2. On your iPhone, open Releases in Safari, download `LiftLog.ipa`, then **Share → AltStore**.
+3. Add the widget: long-press the home screen → **+** → Lift Log.
 
-1. In the Lift Log on Claude: History → **Save CSV**.
-2. In the app: **Data → Import file** and pick that CSV.
+Free Apple ID limits: AltStore refreshes apps every 7 days, and each sideloaded app counts toward the 3-app limit. The widget extension uses one extra App ID, and free accounts get 10 App IDs per 7 days. If the widget step fails in CI, the build falls back to the app on its own, and the release notes say whether the widget is included. You can also force an app-only build from **Actions → Build iOS app → Run workflow → Build without the home-screen widget**.
 
-Importing the same file twice is safe, because duplicates are skipped. Body check-ins aren't in the CSV, so re-enter your latest one by hand.
+To update: install the newer IPA over the old one in AltStore. Your data stays.
 
-## Web version (no AltStore needed)
+## Web version
 
-The **Deploy web version** action publishes `www/` to GitHub Pages. To turn it on, go to **Settings → Pages → Source: GitHub Actions**. Free Pages hosting needs a public repo. Open the Pages URL in Safari, then **Share → Add to Home Screen**. It works offline. Its data is separate from the AltStore app's data.
+**Deploy web version** publishes `www/` to GitHub Pages. To turn it on, go to **Settings → Pages → Source: GitHub Actions**, then use Safari → Share → **Add to Home Screen**. Sync and the plan work the same way. Widgets are iOS-app only.
 
 ## Project layout
 
 | Path | What it is |
 |---|---|
-| `www/` | The app (one HTML file, bundled fonts, icons, offline service worker) |
-| `capacitor.config.json` | iOS wrapper settings (bundle ID `com.kalpsoni.liftlog`) |
-| `resources/icon-1024.png` | App icon |
-| `.github/workflows/ios.yml` | Builds an unsigned IPA on a macOS runner and attaches it to a Release |
-| `.github/workflows/pages.yml` | Publishes the web version |
-
-To change the workout plan, edit the `PLAN` object near the top of the script in `www/index.html`.
+| `www/index.html` | The whole app UI and logic |
+| `www/plan.default.js` | Bundled starting plan, used until the cloud plan loads |
+| `www/config.js` | Supabase URL and publishable key. Set the URL to `""` for phone-only |
+| `www/vendor/` | Capacitor core and supabase-js browser builds |
+| `native/ios/` | Widget extension (SwiftUI) and the `WidgetBridge` plugin that passes data to it through an App Group |
+| `ci/build-ios.sh`, `ci/add_widget.rb` | Add the widget to the generated Xcode project, build unsigned, ad-hoc sign with entitlements, package the IPA |
+| `.github/workflows/` | IPA build and Pages deploy |

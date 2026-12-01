@@ -3,8 +3,13 @@ name: Build iOS app (IPA)
 on:
   push:
     branches: [main]
-    paths-ignore: ["README.md"]
+    paths-ignore: ["README.md", "PLAN.md"]
   workflow_dispatch:
+    inputs:
+      skip_widget:
+        description: "Build without the home-screen widget"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -23,36 +28,31 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Make sure the xcodeproj Ruby gem is available
+        run: ruby -e "require 'xcodeproj'" 2>/dev/null || sudo gem install xcodeproj --no-document
+
       - name: Create iOS project
         run: npx cap add ios
 
-      - name: Set app icon and version
-        run: |
-          cp resources/icon-1024.png ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
-          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 1.0.${{ github.run_number }}" ios/App/App/Info.plist
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" ios/App/App/Info.plist
+      - name: Set app icon
+        run: cp resources/icon-1024.png ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
 
       - name: Sync web app into iOS project
         run: npx cap sync ios
 
-      - name: Build (unsigned, AltStore signs it on your phone)
-        run: |
-          xcodebuild \
-            -workspace ios/App/App.xcworkspace \
-            -scheme App \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build
+      - name: Build IPA (unsigned; AltStore signs it on your phone)
+        id: build
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          SKIP_WIDGET: ${{ inputs.skip_widget && '1' || '' }}
+        run: ci/build-ios.sh
 
-      - name: Package IPA
-        run: |
-          mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
-          zip -qry LiftLog.ipa Payload
-          ls -lh LiftLog.ipa
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-logs
+          path: xcodebuild.log
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:
@@ -62,7 +62,10 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Lift Log 1.0.${{ github.run_number }}
+          tag_name: v${{ steps.build.outputs.version }}
+          name: Lift Log ${{ steps.build.outputs.version }}
+          body: |
+            Download `LiftLog.ipa` on your iPhone, then Share → AltStore.
+            Home-screen widget included: ${{ steps.build.outputs.widget }}
           files: LiftLog.ipa
           make_latest: true
