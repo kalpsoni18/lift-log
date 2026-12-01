@@ -83,6 +83,12 @@ details.card>summary::-webkit-details-marker{display:none}
 .hist-item summary{display:flex;justify-content:space-between;gap:8px;align-items:center}
 .pill{display:inline-block;font:700 13px var(--display);letter-spacing:.6px;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--plate)}
 .pill.pr{background:var(--gold);color:#fff}
+.pill.rec{background:var(--good);color:#fff}
+.rec{font-size:13px;line-height:1.35}
+.rec b{font-weight:700}
+.tips{font-size:13px;color:var(--muted)}
+.tips summary{cursor:pointer}
+.tips ul{margin:6px 0 0;padding-left:18px}
 .hist-body{margin-top:8px;display:flex;flex-direction:column;gap:4px;font-size:14px;font-variant-numeric:tabular-nums}
 .hist-body div{display:flex;justify-content:space-between;gap:8px}
 .hist-body span:last-child{color:var(--muted);text-align:right}
@@ -146,6 +152,16 @@ textarea{width:100%;min-height:160px;font:14px/1.45 var(--body);padding:10px;bor
       <p class="note">Recovery is part of the program. Hit your protein, take creatine, and be asleep by 11. Want to train anyway? Pick a day above.</p>
     </div>
     <div id="workout" class="stack">
+      <details class="card tips">
+        <summary><b style="color:var(--ink)">Training for size</b> · how the recommendations work</summary>
+        <ul>
+          <li>Each exercise keeps your trainer's sets and rep range. The <b>Recommended</b> line only picks the weight and reps for today.</li>
+          <li>Stay at a weight until <b>every set reaches the top of the range</b>, then add the smallest jump (2.5 / 5 / 10 lb).</li>
+          <li>Finish each set with <b>1–2 reps left in the tank</b>. The last set can go close to failure.</li>
+          <li>Take <b>2–3 seconds to lower</b> the weight and use a full stretch. No swinging.</li>
+          <li>Tapping ✓ on an empty set fills in the recommendation and starts a rest timer: 2 min for heavy sets, 90 s for moderate ones, 60 s for high reps.</li>
+        </ul>
+      </details>
       <div id="exercises" class="stack"></div>
       <div class="row">
         <button class="btn ghost" id="clear-draft">Reset</button>
@@ -270,6 +286,28 @@ function prsFor(s){
     if(prev>0&&b.top>prev)out.push({name:e.name,w:b.top,prev})});
   return out;
 }
+function repRange(target){const m=String(target||"").match(/×\s*(\d+)\s*(?:[–-]\s*(\d+))?/);if(!m)return {lo:8,hi:12};const lo=+m[1];return {lo,hi:m[2]?+m[2]:lo}}
+function stepFor(w){return w<=30?2.5:w<=100?5:10}
+const r25=w=>Math.max(2.5,Math.round(w/2.5)*2.5);
+function restFor(target){const {hi}=repRange(target);return hi<=12?120:hi<=15?90:60}
+/* Double progression for hypertrophy, inside the trainer's sets and rep range:
+   stay at a weight until every set reaches the top of the range, then add the smallest jump. */
+function recommend(name,target,planned){
+  const {lo,hi}=repRange(target);const last=lastFor(name);
+  const range=lo===hi?`${hi}`:`${lo}–${hi}`;
+  if(!last)return {w:null,reps:hi,text:`First time: pick a weight you can lift for <b>${hi} reps</b> with 1–2 left in the tank.`};
+  const sets=last.sets.map(x=>({w:num(x.w),r:parseInt(x.r)||0})).filter(x=>x.r>0);
+  const weighted=sets.filter(x=>x.w>0);
+  if(!weighted.length){const best=Math.max(0,...sets.map(x=>x.r));return {w:null,reps:Math.min(hi,best+1)||hi,text:`Beat last time: aim for <b>${Math.min(hi,best+1)||hi} reps</b> on every set.`}}
+  const ok=weighted.filter(x=>x.r>=lo);
+  if(!ok.length){const w=r25(Math.min(...weighted.map(x=>x.w))*0.9);return {w,reps:lo,text:`No set reached ${lo} reps last time. Drop to <b>${w} lb</b> and hit <b>${range}</b> on every set.`}}
+  const ww=Math.max(...ok.map(x=>x.w));const top=Math.max(...weighted.map(x=>x.w));
+  const atTop=weighted.filter(x=>x.w>=ww&&x.r>=hi).length;const need=Math.max(1,Math.min(planned||weighted.length,weighted.length));
+  if(atTop>=need){const w=ww+stepFor(ww);return {w,reps:lo,text:`You hit ${hi}+ on every set. Go up to <b>${w} lb</b> and aim for <b>${lo}+ reps</b>.`}}
+  const best=Math.max(...weighted.filter(x=>x.w>=ww).map(x=>x.r));const goal=Math.min(hi,best+1);
+  const heavyNote=top>ww?` (${top} lb was too heavy for ${lo}+)`:"";
+  return {w:ww,reps:goal,text:best>=hi?`Stay at <b>${ww} lb</b>${heavyNote} and get <b>every set to ${hi}</b>. Then add weight.`:`Stay at <b>${ww} lb</b>${heavyNote} and aim for <b>${goal}+ reps</b> on every set.`};
+}
 function lastFor(name){for(const s of sessions){const e=s.ex.find(x=>x.name===name);if(e&&e.sets.some(x=>x.w||x.r))return {date:s.date,sets:e.sets}}return null}
 
 /* ---------- Log ---------- */
@@ -295,22 +333,24 @@ function renderLog(){
   $("#exercises").innerHTML = draft.ex.map((e,i)=>{
     const pe=pd&&pd.exercises.find(x=>x.name===e.name);
     const last=lastFor(e.name);
+    const rec=recommend(e.name,pe&&pe.target,pe&&pe.sets);
     const lastTxt=last?`Last (${fmtDate(last.date)}): <b>${last.sets.map(s=>`${esc(s.w||"–")}×${esc(s.r||"–")}`).join(", ")}</b>`:"First time: pick a weight that leaves 1–2 reps in the tank at the top of the range.";
     return `<div class="ex"><div class="ex-head"><span class="ex-name">${esc(e.name)}</span><span class="target">${esc(pe?pe.target:"")}</span></div>
       <div class="last">${lastTxt}</div>
+      <div class="rec"><span class="pill rec">Recommended</span> ${rec.text}</div>
       ${pe&&pe.note?`<div class="note">${esc(pe.note)}</div>`:""}
       <div class="colhead"><span>Set</span><span>lb</span><span>Reps</span><span></span></div>
-      <div class="sets">${e.sets.map((s,j)=>{const ps=last&&last.sets[j];return `<div class="set"><span class="n">${j+1}</span>
-        <input id="w-${i}-${j}" data-i="${i}" data-j="${j}" data-f="w" inputmode="decimal" placeholder="${ps&&ps.w?esc(ps.w):"lb"}" value="${esc(s.w)}">
-        <input id="r-${i}-${j}" data-i="${i}" data-j="${j}" data-f="r" inputmode="numeric" placeholder="${ps&&ps.r?esc(ps.r):"reps"}" value="${esc(s.r)}">
-        <button class="done" data-i="${i}" data-j="${j}" aria-pressed="${s.ok}" aria-label="Mark set ${j+1} done">✓</button></div>`}).join("")}</div>
+      <div class="sets">${e.sets.map((s,j)=>`<div class="set"><span class="n">${j+1}</span>
+        <input id="w-${i}-${j}" data-i="${i}" data-j="${j}" data-f="w" inputmode="decimal" placeholder="${rec.w!=null?rec.w:"lb"}" value="${esc(s.w)}">
+        <input id="r-${i}-${j}" data-i="${i}" data-j="${j}" data-f="r" inputmode="numeric" placeholder="${rec.reps||"reps"}" value="${esc(s.r)}">
+        <button class="done" data-i="${i}" data-j="${j}" data-rest="${restFor(pe&&pe.target)}" aria-pressed="${s.ok}" aria-label="Mark set ${j+1} done">✓</button></div>`).join("")}</div>
       <div class="row"><button class="btn ghost small" data-add="${i}">+ Set</button></div></div>`;
   }).join("");
 }
 
 /* ---------- Rest timer ---------- */
 let restLen=90, restEnd=0, restInt=null;
-function startRest(){restEnd=Date.now()+restLen*1000;tickRest();clearInterval(restInt);restInt=setInterval(tickRest,250)}
+function startRest(sec){if(sec)restLen=sec;restEnd=Date.now()+restLen*1000;tickRest();clearInterval(restInt);restInt=setInterval(tickRest,250)}
 function tickRest(){const t=$("#timer");const left=Math.ceil((restEnd-Date.now())/1000);
   if(left<=0){clearInterval(restInt);t.textContent="Go";t.innerHTML=`Next set <small>tap to close</small>`;restEnd=0;return}
   t.hidden=false;t.innerHTML=`${Math.floor(left/60)}:${String(left%60).padStart(2,"0")} <small>rest · tap to skip</small>`}
@@ -568,7 +608,7 @@ document.addEventListener("click",e=>{
     if(draft&&draft.touched&&draft.day!==t.dataset.day&&!t.dataset.confirm){t.dataset.confirm="1";toast("Tap again to switch (clears this workout)");setTimeout(()=>delete t.dataset.confirm,2500);return}
     day=t.dataset.day;draft=freshDraft(day);store.set(K.draft,draft);renderLog();return}
   if(t.classList.contains("done")){const i=t.dataset.i,j=t.dataset.j,s=draft.ex[i].sets[j];s.ok=!s.ok;
-    if(s.ok){const wi=$(`#w-${i}-${j}`),ri=$(`#r-${i}-${j}`);if(!s.w&&wi.placeholder!=="lb"){s.w=wi.placeholder;wi.value=s.w}if(!s.r&&ri.placeholder!=="reps"){s.r=ri.placeholder;ri.value=s.r}startRest()}
+    if(s.ok){const wi=$(`#w-${i}-${j}`),ri=$(`#r-${i}-${j}`);if(!s.w&&wi.placeholder!=="lb"){s.w=wi.placeholder;wi.value=s.w}if(!s.r&&ri.placeholder!=="reps"){s.r=ri.placeholder;ri.value=s.r}startRest(parseInt(t.dataset.rest)||90)}
     t.setAttribute("aria-pressed",s.ok);saveDraft();return}
   if(t.dataset.add!==undefined){const ex=draft.ex[t.dataset.add];const prev=ex.sets[ex.sets.length-1];ex.sets.push({w:prev?prev.w:"",r:"",ok:false});saveDraft();renderLog();return}
   if(t.dataset.copy){e.preventDefault();const s=sessions.find(x=>x.id===t.dataset.copy);if(s)shareText(sessionText(s));return}
