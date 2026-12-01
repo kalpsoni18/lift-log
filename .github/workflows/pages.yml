@@ -1,9 +1,8 @@
 name: Deploy web version (GitHub Pages)
 
+# Manual for now. After turning on Settings > Pages > Source: GitHub Actions,
+# run it once from the Actions tab (or add a push trigger to deploy on every change).
 on:
-  push:
-    branches: [main]
-    paths: ["www/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -22,7 +21,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

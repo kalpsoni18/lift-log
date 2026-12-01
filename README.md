@@ -38,7 +38,7 @@ To update: install the newer IPA over the old one in AltStore. Your data stays.
 
 ## Web version
 
-**Deploy web version** publishes `www/` to GitHub Pages. To turn it on, go to **Settings → Pages → Source: GitHub Actions**, then use Safari → Share → **Add to Home Screen**. Sync and the plan work the same way. Widgets are iOS-app only.
+**Deploy web version** publishes `www/` to GitHub Pages. To turn it on, go to **Settings → Pages → Source: GitHub Actions**, run the workflow once from the **Actions** tab, then use Safari → Share → **Add to Home Screen**. Sync and the plan work the same way. Widgets are iOS-app only.
 
 ## Project layout
 
