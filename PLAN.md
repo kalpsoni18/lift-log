@@ -47,3 +47,17 @@ where kind = 'session' and not deleted
 order by date desc
 limit 20;
 ```
+
+## Nutrition (`plan.nutrition`)
+
+The Food tab reads `plan.nutrition` from the same row, so diet changes ship the same way: update the JSON and bump `version`.
+
+| Field | Meaning |
+|---|---|
+| `weekday` / `weekend` | Meal list: `id`, `time`, `name`, `items`, `kcal`, `protein`. Add `"trainingOnly": true` for meals shown only on workout days. Add `"tiffin": "am" \| "lunch" \| "dinner"` to show that day's tiffin dish |
+| `tiffinMenu` | `{ "YYYY-MM-DD": { "am": "...", "lunch": "...", "dinner": "..." } }`. Send Claude the weekly menu screenshot to fill it in |
+| `supplements` | `id`, `name`, `dose`, `when` |
+| `waterTarget` | Litres per day |
+| `rules` | Short reminders shown under the plan |
+
+Daily ticks are stored as `kind = 'food'` rows in `liftlog_records` (id `f<date>`, `data.meals`, `data.supps`, `data.water`).

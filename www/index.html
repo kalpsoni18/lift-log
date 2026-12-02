@@ -40,8 +40,8 @@ h1{font-family:var(--display);font-weight:800;font-size:30px;letter-spacing:.5px
 .sub{color:var(--muted);font-size:13px;text-align:right}
 .sync-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:6px;vertical-align:middle}
 .sync-dot.ok{background:var(--good)} .sync-dot.busy{background:var(--gold)} .sync-dot.err{background:var(--warn)}
-nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:8px;display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
-nav button{font-family:var(--display);font-weight:700;font-size:14px;letter-spacing:.5px;text-transform:uppercase;
+nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:8px;display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+nav button{font-family:var(--display);font-weight:700;font-size:13px;letter-spacing:.3px;text-transform:uppercase;
   border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:10px;padding:10px 0;cursor:pointer;min-width:0}
 nav button[aria-selected="true"]{background:var(--plate);color:var(--plate-ink);border-color:var(--plate)}
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--plate);outline-offset:2px}
@@ -87,6 +87,23 @@ details.card>summary::-webkit-details-marker{display:none}
 .rec{font-size:13px;line-height:1.35}
 .rec b{font-weight:700}
 .tips{font-size:13px;color:var(--muted)}
+.meal{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:start;padding-block:10px;border-top:1px solid var(--line)}
+.meal:first-of-type{border-top:0}
+.meal .t{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.meal b{font-family:var(--display);font-size:17px;letter-spacing:.2px}
+.meal .items{font-size:13px;color:var(--muted)}
+.meal .dish{font-size:13px;color:var(--plate);font-weight:600}
+.meal .mac{font-size:12px;color:var(--muted);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.meal .mac b{font-family:var(--body);font-size:14px;color:var(--ink)}
+.meal.is-done b,.meal.is-done .items{opacity:.55}
+.supp{display:flex;align-items:center;gap:10px;padding-block:8px;border-top:1px solid var(--line)}
+.supp:first-of-type{border-top:0}
+.supp .done{flex:none}
+.meter{height:8px;border-radius:999px;background:var(--soft);overflow:hidden;margin-top:6px}
+.meter i{display:block;height:100%;background:var(--plate);border-radius:999px}
+.meter.full i{background:var(--good)}
+.water{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.water b{font:800 28px var(--display);font-variant-numeric:tabular-nums}
 .tips summary{cursor:pointer}
 .tips ul{margin:6px 0 0;padding-left:18px}
 .hist-body{margin-top:8px;display:flex;flex-direction:column;gap:4px;font-size:14px;font-variant-numeric:tabular-nums}
@@ -132,6 +149,7 @@ textarea{width:100%;min-height:160px;font:14px/1.45 var(--body);padding:10px;bor
   </header>
   <nav role="tablist">
     <button role="tab" aria-selected="true" data-view="log">Log</button>
+    <button role="tab" aria-selected="false" data-view="food">Food</button>
     <button role="tab" aria-selected="false" data-view="hist">History</button>
     <button role="tab" aria-selected="false" data-view="prog">Progress</button>
     <button role="tab" aria-selected="false" data-view="body">Body</button>
@@ -173,6 +191,7 @@ textarea{width:100%;min-height:160px;font:14px/1.45 var(--body);padding:10px;bor
   </section>
 
   <section id="view-hist" class="stack" hidden></section>
+  <section id="view-food" class="stack" hidden></section>
   <section id="view-prog" class="stack" hidden></section>
 
   <section id="view-body" class="stack" hidden>
@@ -244,7 +263,7 @@ const authStorage = Pref ? {
 const K = {backup:"liftlog.draftBackup", rec:"liftlog.records", draft:"liftlog.draft", plan:"liftlog.plan", dirty:"liftlog.dirty", meta:"liftlog.meta", timer:"liftlog.rest"};
 
 /* ---------- State ---------- */
-let records={}, sessions=[], checkins=[], draft=null, day=null, plan=null, dirty=new Set(), meta={};
+let foods={}, records={}, sessions=[], checkins=[], draft=null, day=null, plan=null, dirty=new Set(), meta={};
 let sb=null, user=null, syncing=false, syncTimer=null;
 
 /* ---------- Dates ---------- */
@@ -269,6 +288,7 @@ function applyRecords(){
   const recs=Object.entries(records).map(([id,d])=>({id,...d})).filter(r=>!r.deleted);
   sessions=recs.filter(r=>r.kind==="session").sort((a,b)=>b.ts-a.ts);
   checkins=recs.filter(r=>r.kind==="body").sort((a,b)=>b.ts-a.ts);
+  foods={};recs.filter(r=>r.kind==="food").forEach(r=>{foods[r.date]=r});
 }
 async function saveRecords(){await store.set(K.rec,records);await store.set(K.dirty,[...dirty])}
 async function putRecord(id,doc){doc.updatedAt=Date.now();records[id]=doc;dirty.add(id);await saveRecords();applyRecords();afterChange()}
@@ -441,6 +461,65 @@ function barChart(bars,target){
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Workouts per week">${g}</svg>`;
 }
 
+/* ---------- Food ---------- */
+function nutrition(){return (plan&&plan.nutrition)||window.LIFTLOG_DEFAULT_PLAN.nutrition}
+function foodDay(iso){
+  const n=nutrition();const wd=parseISO(iso).getDay();const weekend=wd===0||wd===6;
+  const training=plan.days.some(d=>d.weekday===wd);
+  const meals=((weekend?n.weekend:n.weekday)||n.weekday||[]).filter(m=>!m.trainingOnly||training);
+  const menu=(n.tiffinMenu||{})[iso]||null;
+  return {n,meals,training,weekend,menu};
+}
+function foodLog(iso){return foods[iso]||{kind:"food",date:iso,meals:[],supps:[],water:0}}
+async function saveFood(iso,mut){
+  const cur=JSON.parse(JSON.stringify(foodLog(iso)));mut(cur);cur.ts=cur.ts||Date.now();
+  await putRecord("f"+iso,cur);renderFood();
+}
+let foodDate=null;
+function renderFood(){
+  const v=$("#view-food");const iso=foodDate||todayISO();
+  const {n,meals,training,weekend,menu}=foodDay(iso);const log=foodLog(iso);
+  const eaten=meals.filter(m=>log.meals.includes(m.id));
+  const sum=(l,k)=>l.reduce((a,m)=>a+(m[k]||0),0);
+  const pT=sum(meals,"protein"),pE=sum(eaten,"protein"),kT=sum(meals,"kcal"),kE=sum(eaten,"kcal");
+  const wT=n.waterTarget||3.5,wE=log.water||0;
+  const pct=(a,b)=>b?Math.min(100,Math.round(a/b*100)):0;
+  const isToday=iso===todayISO();
+  const dayLabel=isToday?"Today":fmtDate(iso);
+  v.innerHTML=`
+    <div class="row" style="align-items:center;justify-content:space-between;flex-wrap:nowrap">
+      <button class="btn ghost small" data-fday="-1" aria-label="Previous day">‹</button>
+      <div style="text-align:center"><h2>${esc(dayLabel)}</h2><span class="note">${weekend?"Weekend":"Weekday"} · ${training?"Training day":"Rest day"}</span></div>
+      <button class="btn ghost small" data-fday="1" aria-label="Next day" ${isToday?"disabled":""}>›</button>
+    </div>
+    <div class="tiles">
+      <div class="tile"><b>${pE}<span style="font-size:14px;color:var(--muted)">/${pT}</span></b><span>Protein g</span><div class="meter ${pE>=pT?"full":""}"><i style="width:${pct(pE,pT)}%"></i></div></div>
+      <div class="tile"><b>${kE.toLocaleString()}</b><span>of ${kT.toLocaleString()} kcal</span><div class="meter ${kE>=kT?"full":""}"><i style="width:${pct(kE,kT)}%"></i></div></div>
+      <div class="tile"><b>${+wE.toFixed(2)}<span style="font-size:14px;color:var(--muted)">/${wT} L</span></b><span>Water</span><div class="meter ${wE>=wT?"full":""}"><i style="width:${pct(wE,wT)}%"></i></div></div>
+    </div>
+    <div class="card">
+      <h2 style="margin-bottom:4px">Meals</h2>
+      ${meals.map(m=>{const done=log.meals.includes(m.id);const dish=m.tiffin&&menu&&menu[m.tiffin];
+        return `<div class="meal ${done?"is-done":""}"><button class="done" data-meal="${esc(m.id)}" aria-pressed="${done}" aria-label="Mark ${esc(m.name)} eaten">✓</button>
+          <div><span class="t">${esc(m.time||"")}</span><br><b>${esc(m.name)}</b>${dish?`<div class="dish">${esc(dish)}</div>`:""}<div class="items">${esc(m.items)}</div></div>
+          <div class="mac"><b>${m.protein||0} g</b><br>${(m.kcal||0).toLocaleString()} kcal</div></div>`}).join("")}
+    </div>
+    <div class="card">
+      <h2 style="margin-bottom:4px">Supplements</h2>
+      ${(n.supplements||[]).map(x=>{const done=log.supps.includes(x.id);return `<div class="supp"><button class="done" data-supp="${esc(x.id)}" aria-pressed="${done}" aria-label="Mark ${esc(x.name)} taken">✓</button>
+        <div><b style="font-family:var(--display);font-size:16px">${esc(x.name)}</b> <span class="note">${esc(x.dose||"")}</span><div class="note">${esc(x.when||"")}</div></div></div>`}).join("")}
+    </div>
+    <div class="card stack">
+      <div class="water"><button class="btn ghost" data-water="-0.25" aria-label="Less water">− 250 ml</button><div style="text-align:center"><b>${+wE.toFixed(2)} L</b><div class="note">of ${wT} L water</div></div><button class="btn primary" data-water="0.25" style="flex:none" aria-label="More water">+ 250 ml</button></div>
+    </div>
+    <div class="card stack">
+      <h2>Plan</h2>
+      <p class="note"><b style="color:var(--ink)">${esc(n.name||"Nutrition plan")}</b>. ${esc(n.note||"")}</p>
+      ${(n.rules||[]).length?`<ul class="note" style="margin:0;padding-left:18px">${n.rules.map(r=>`<li>${esc(r)}</li>`).join("")}</ul>`:""}
+      ${menu?"":`<p class="note">No tiffin menu for this date yet. Send Claude the week's menu and it shows up here.</p>`}
+    </div>`;
+}
+
 /* ---------- Progress ---------- */
 let progEx=null;
 function weeklyCounts(n){const out=[];const ws=weekStart(new Date());for(let i=n-1;i>=0;i--){const s=new Date(ws);s.setDate(s.getDate()-7*i);const e=new Date(s);e.setDate(e.getDate()+7);
@@ -586,7 +665,7 @@ async function sync(){
   finally{syncing=false;refreshViews();pushWidget()}
 }
 function stripPlan(p){const {version,updatedAt,...rest}=p;return rest}
-function refreshViews(){renderLog();if(!$("#view-hist").hidden)renderHist();if(!$("#view-prog").hidden)renderProg();if(!$("#view-body").hidden)renderBody();if(!$("#view-more").hidden)renderMore()}
+function refreshViews(){renderLog();if(!$("#view-food").hidden)renderFood();if(!$("#view-hist").hidden)renderHist();if(!$("#view-prog").hidden)renderProg();if(!$("#view-body").hidden)renderBody();if(!$("#view-more").hidden)renderMore()}
 async function signIn(){
   const email=$("#email").value.trim(),password=$("#password").value;
   if(!email||!password){toast("Enter your email and password");return}
@@ -612,12 +691,16 @@ function pushWidget(){
 }
 
 /* ---------- Events ---------- */
-function showView(v){["log","hist","prog","body","more"].forEach(x=>{$("#view-"+x).hidden=x!==v;document.querySelector(`[data-view="${x}"]`).setAttribute("aria-selected",x===v)});
-  if(v==="hist")renderHist();if(v==="prog")renderProg();if(v==="body")renderBody();if(v==="more")renderMore();window.scrollTo({top:0})}
+function showView(v){["log","food","hist","prog","body","more"].forEach(x=>{$("#view-"+x).hidden=x!==v;document.querySelector(`[data-view="${x}"]`).setAttribute("aria-selected",x===v)});
+  if(v==="hist")renderHist();if(v==="prog")renderProg();if(v==="body")renderBody();if(v==="more")renderMore();if(v==="food"){foodDate=null;renderFood()}window.scrollTo({top:0})}
 document.addEventListener("click",e=>{
   const t=e.target.closest("button");if(!t||t.id==="timer")return;
   if(t.dataset.view){showView(t.dataset.view);return}
   if(t.dataset.send){doSend(t.dataset.send);return}
+  if(t.dataset.meal){const id=t.dataset.meal,iso=foodDate||todayISO();saveFood(iso,f=>{f.meals=f.meals.includes(id)?f.meals.filter(x=>x!==id):f.meals.concat(id)});return}
+  if(t.dataset.supp){const id=t.dataset.supp,iso=foodDate||todayISO();saveFood(iso,f=>{f.supps=f.supps.includes(id)?f.supps.filter(x=>x!==id):f.supps.concat(id)});return}
+  if(t.dataset.water){const d=parseFloat(t.dataset.water),iso=foodDate||todayISO();saveFood(iso,f=>{f.water=Math.max(0,Math.round(((f.water||0)+d)*100)/100)});return}
+  if(t.dataset.fday){const cur=parseISO(foodDate||todayISO());cur.setDate(cur.getDate()+parseInt(t.dataset.fday));const iso=isoOf(cur);foodDate=iso>=todayISO()?null:iso;renderFood();return}
   if(t.dataset.day){
     if(draft&&draft.touched&&draft.day!==t.dataset.day&&!t.dataset.confirm){t.dataset.confirm="1";toast("Tap again to switch (clears this workout)");setTimeout(()=>delete t.dataset.confirm,2500);return}
     day=t.dataset.day;draft=freshDraft(day);store.set(K.draft,draft);renderLog();return}
