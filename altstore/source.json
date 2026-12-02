@@ -19,6 +19,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.0.7",
+          "buildVersion": "7",
+          "date": "2026-12-02T00:21:23Z",
+          "localizedDescription": "Workout log, progress charts and Claude plan sync. Includes the home-screen widget.",
+          "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v1.0.7/LiftLog.ipa",
+          "size": 3376996,
+          "minOSVersion": "14.0"
+        },
+        {
           "version": "1.0.6",
           "buildVersion": "6",
           "date": "2026-12-01T21:04:00Z",
