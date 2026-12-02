@@ -146,6 +146,7 @@ textarea{width:100%;min-height:160px;font:14px/1.45 var(--body);padding:10px;bor
 
   <section id="view-log" class="stack">
     <div id="today-card" class="card export stack" hidden></div>
+    <div id="edit-card" class="card stack" hidden></div>
     <div class="days" id="days"></div>
     <div id="rest-card" class="card rest" hidden>
       <h2>Rest day</h2>
@@ -163,10 +164,11 @@ textarea{width:100%;min-height:160px;font:14px/1.45 var(--body);padding:10px;bor
         </ul>
       </details>
       <div id="exercises" class="stack"></div>
-      <div class="row">
+      <div class="row" id="log-actions">
         <button class="btn ghost" id="clear-draft">Reset</button>
         <button class="btn primary" id="save-session">Finish workout</button>
       </div>
+      <div id="finish-confirm" class="card stack" hidden></div>
     </div>
   </section>
 
@@ -239,7 +241,7 @@ const authStorage = Pref ? {
   setItem: async (k,v) => { await Pref.set({key:"sb."+k,value:v}) },
   removeItem: async k => { await Pref.remove({key:"sb."+k}) }
 } : undefined;
-const K = {rec:"liftlog.records", draft:"liftlog.draft", plan:"liftlog.plan", dirty:"liftlog.dirty", meta:"liftlog.meta", timer:"liftlog.rest"};
+const K = {backup:"liftlog.draftBackup", rec:"liftlog.records", draft:"liftlog.draft", plan:"liftlog.plan", dirty:"liftlog.dirty", meta:"liftlog.meta", timer:"liftlog.rest"};
 
 /* ---------- State ---------- */
 let records={}, sessions=[], checkins=[], draft=null, day=null, plan=null, dirty=new Set(), meta={};
@@ -321,23 +323,35 @@ function renderToday(){
   const s=l[0];const prs=prsFor(s);
   c.innerHTML=`<div class="ex-head"><span class="ex-name">Today: ${esc(s.dayName)} ✓</span><span class="target">${volOf(s).toLocaleString()} lb</span></div>
     ${prs.length?`<p class="note">${prs.map(p=>`<span class="pill pr">PR</span> ${esc(p.name)} ${p.w} lb`).join("<br>")}</p>`:""}
-    <button class="btn primary" data-send="today">Send to trainer</button>`;
-  c.hidden=false;
+    <div class="row"><button class="btn ghost" data-edit="${esc(s.id)}">Add sets / edit</button><button class="btn primary" data-send="today">Send to trainer</button></div>`;
+  c.hidden=!!(draft&&draft.editId);
+}
+function renderEditCard(){
+  const c=$("#edit-card"),editing=!!(draft&&draft.editId);
+  $("#days").hidden=editing;c.hidden=!editing;
+  $("#clear-draft").textContent=editing?"Cancel":"Reset";
+  $("#save-session").textContent=editing?"Save changes":"Finish workout";
+  if(!editing)return;
+  c.innerHTML=`<div class="ex-head"><span class="ex-name">Editing: ${esc(draft.editName)}</span><span class="pill">${fmtDate(draft.editDate)}</span></div>
+    <label class="field left" for="edit-date">Date<input id="edit-date" type="date" value="${esc(draft.editDate)}"></label>
+    <p class="note">Change any weight or reps, fill in sets you missed, or clear both boxes to remove a set. Then tap <b>Save changes</b>.</p>`;
 }
 function renderLog(){
-  renderToday();renderDays();
+  renderToday();renderDays();renderEditCard();
+  $("#finish-confirm").hidden=true;$("#log-actions").hidden=false;
   const rest=!draft;
   $("#rest-card").hidden=!rest; $("#workout").hidden=rest;
   if(rest) return;
+  const editing=!!draft.editId;
   const pd=planDay(day);
   $("#exercises").innerHTML = draft.ex.map((e,i)=>{
     const pe=pd&&pd.exercises.find(x=>x.name===e.name);
     const last=lastFor(e.name);
-    const rec=recommend(e.name,pe&&pe.target,pe&&pe.sets);
+    const rec=editing?{w:null,reps:null,text:""}:recommend(e.name,pe&&pe.target,pe&&pe.sets);
     const lastTxt=last?`Last (${fmtDate(last.date)}): <b>${last.sets.map(s=>`${esc(s.w||"–")}×${esc(s.r||"–")}`).join(", ")}</b>`:"First time: pick a weight that leaves 1–2 reps in the tank at the top of the range.";
     return `<div class="ex"><div class="ex-head"><span class="ex-name">${esc(e.name)}</span><span class="target">${esc(pe?pe.target:"")}</span></div>
-      <div class="last">${lastTxt}</div>
-      <div class="rec"><span class="pill rec">Recommended</span> ${rec.text}</div>
+      ${editing?"":`<div class="last">${lastTxt}</div>
+      <div class="rec"><span class="pill rec">Recommended</span> ${rec.text}</div>`}
       ${pe&&pe.note?`<div class="note">${esc(pe.note)}</div>`:""}
       <div class="colhead"><span>Set</span><span>lb</span><span>Reps</span><span></span></div>
       <div class="sets">${e.sets.map((s,j)=>`<div class="set"><span class="n">${j+1}</span>
@@ -371,7 +385,7 @@ function renderHist(){
   </div>`;
   v.innerHTML=exportCard+sessions.map(s=>{const prs=prsFor(s);return `<details class="card hist-item"><summary><span><span class="pill">${esc(s.dayName)}</span> ${fmtDate(s.date)}${prs.length?` <span class="pill pr">${prs.length} PR</span>`:""}</span><span class="row" style="align-items:center;flex-wrap:nowrap"><span class="note">${volOf(s).toLocaleString()} lb</span><button class="btn ghost small" data-copy="${esc(s.id)}">Send</button></span></summary>
     <div class="hist-body">${s.ex.map(e=>`<div><span>${esc(e.name)}</span><span>${e.sets.map(x=>`${esc(x.w||"–")}×${esc(x.r||"–")}`).join(", ")}</span></div>`).join("")}
-    <div style="justify-content:flex-end;margin-top:6px"><button class="btn danger small" data-del="${esc(s.id)}">Delete</button></div></div></details>`}).join("");
+    <div style="justify-content:flex-end;gap:8px;margin-top:6px"><button class="btn ghost small" data-edit="${esc(s.id)}">Edit</button><button class="btn danger small" data-del="${esc(s.id)}">Delete</button></div></div></details>`}).join("");
 }
 function setLine(x,i){const w=x.w?`${x.w} lb`:"bodyweight";return `   • Set ${i+1}: ${w} × ${x.r||"–"} reps`}
 function sessionText(s,single=true){
@@ -611,6 +625,9 @@ document.addEventListener("click",e=>{
     if(s.ok){const wi=$(`#w-${i}-${j}`),ri=$(`#r-${i}-${j}`);if(!s.w&&wi.placeholder!=="lb"){s.w=wi.placeholder;wi.value=s.w}if(!s.r&&ri.placeholder!=="reps"){s.r=ri.placeholder;ri.value=s.r}startRest(parseInt(t.dataset.rest)||90)}
     t.setAttribute("aria-pressed",s.ok);saveDraft();return}
   if(t.dataset.add!==undefined){const ex=draft.ex[t.dataset.add];const prev=ex.sets[ex.sets.length-1];ex.sets.push({w:prev?prev.w:"",r:"",ok:false});saveDraft();renderLog();return}
+  if(t.dataset.edit){e.preventDefault();startEdit(t.dataset.edit);return}
+  if(t.id==="finish-ok"){finishWorkout();return}
+  if(t.id==="finish-cancel"){$("#finish-confirm").hidden=true;$("#log-actions").hidden=false;return}
   if(t.dataset.copy){e.preventDefault();const s=sessions.find(x=>x.id===t.dataset.copy);if(s)shareText(sessionText(s));return}
   if(t.id==="close-fallback"){$("#copy-fallback").hidden=true;return}
   if(t.id==="sign-in"){signIn();return}
@@ -618,18 +635,65 @@ document.addEventListener("click",e=>{
   if(t.id==="sync-now"){sync();return}
   if(t.dataset.del){e.preventDefault();if(t.dataset.armed){removeRecord(t.dataset.del).then(()=>{if(!$("#view-body").hidden)renderBody()})}else{t.dataset.armed="1";t.textContent="Sure?";setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent=t.getAttribute("aria-label")?"✕":"Delete"}},3000)}return}
 });
-document.addEventListener("input",e=>{const el=e.target;if(el.dataset.f){draft.ex[el.dataset.i].sets[el.dataset.j][el.dataset.f]=el.value.trim();saveDraft()}});
-$("#clear-draft").onclick=()=>{draft=freshDraft(day);store.set(K.draft,draft);renderLog();toast("Workout reset")};
+document.addEventListener("input",e=>{const el=e.target;if(el.id==="edit-date"&&el.value){draft.editDate=el.value;saveDraft();return}if(el.dataset.f){draft.ex[el.dataset.i].sets[el.dataset.j][el.dataset.f]=el.value.trim();saveDraft()}});
+$("#clear-draft").onclick=()=>{if(draft&&draft.editId){endEdit();toast("Edit cancelled");return}draft=freshDraft(day);store.set(K.draft,draft);renderLog();toast("Workout reset")};
+function loggedEx(){return draft.ex.map(e=>({name:e.name,sets:e.sets.filter(s=>s.w||s.r).map(({w,r})=>({w,r}))})).filter(e=>e.sets.length)}
 $("#save-session").onclick=async()=>{
-  const ex=draft.ex.map(e=>({name:e.name,sets:e.sets.filter(s=>s.w||s.r).map(({w,r})=>({w,r}))})).filter(e=>e.sets.length);
+  if(draft.editId){await saveEdit();return}
+  const ex=loggedEx();
   if(!ex.length){toast("Log at least one set first");return}
-  const ts=Date.now();const doc={kind:"session",date:todayISO(),day,dayName:planDay(day).name,ex,ts};
-  await putRecord("s"+ts,doc);
-  const prs=prsFor({...doc,id:"s"+ts});
+  const pd=planDay(day);
+  const rows=draft.ex.map(e=>{const done=e.sets.filter(s=>s.w||s.r).length;const pe=pd&&pd.exercises.find(x=>x.name===e.name);return {name:e.name,done,planned:pe?Math.max(1,pe.sets|0):e.sets.length}});
+  const done=rows.reduce((a,r)=>a+Math.min(r.done,r.planned),0),planned=rows.reduce((a,r)=>a+r.planned,0);
+  const missing=rows.filter(r=>r.done<r.planned);
+  const c=$("#finish-confirm");
+  c.innerHTML=`<h2>Finish ${esc(pd?pd.name:"workout")}?</h2>
+    <p class="note"><b style="color:var(--ink)">${done} of ${planned} sets</b> logged.</p>
+    ${missing.length?`<p class="note">Not finished: ${missing.map(m=>`${esc(m.name)} (${m.done}/${m.planned})`).join(", ")}</p>`:`<p class="note">Every planned set is done. Nice work.</p>`}
+    <div class="row"><button class="btn ghost" id="finish-cancel">Keep going</button><button class="btn primary" id="finish-ok">Finish</button></div>`;
+  $("#log-actions").hidden=true;c.hidden=false;c.scrollIntoView({behavior:"smooth",block:"center"});
+};
+async function finishWorkout(){
+  const ex=loggedEx();if(!ex.length){toast("Log at least one set first");return}
+  const pd=planDay(day);const name=pd.name;const today=todayISO();
+  const existing=sessions.find(s=>s.date===today&&s.dayName===name);
+  let id,doc;
+  if(existing){
+    const merged=JSON.parse(JSON.stringify(records[existing.id].ex||[]));
+    ex.forEach(e=>{const m=merged.find(x=>x.name===e.name);if(m)m.sets=m.sets.concat(e.sets);else merged.push(e)});
+    const order=pd.exercises.map(x=>x.name);merged.sort((a,b)=>{const ia=order.indexOf(a.name),ib=order.indexOf(b.name);return (ia<0?99:ia)-(ib<0?99:ib)});
+    id=existing.id;doc={...records[id],ex:merged};
+  }else{const ts=Date.now();id="s"+ts;doc={kind:"session",date:today,day,dayName:name,ex,ts}}
+  await putRecord(id,doc);
+  const prs=prsFor({...doc,id});
   draft=freshDraft(day);store.set(K.draft,draft);renderLog();window.scrollTo({top:0});
   $("#timer").hidden=true;clearInterval(restInt);
-  toast(prs.length?`Saved. New PR: ${prs.map(p=>`${p.name} ${p.w} lb`).join(", ")}`:"Workout saved",prs.length?4000:2400);
-};
+  const base=existing?`Added to today's ${name}`:"Workout saved";
+  toast(prs.length?`${base}. New PR: ${prs.map(p=>`${p.name} ${p.w} lb`).join(", ")}`:base,prs.length?4000:2400);
+}
+async function startEdit(id){
+  const r=records[id];if(!r||r.kind!=="session"||r.deleted)return;
+  if(draft&&draft.touched&&!draft.editId)await store.set(K.backup,draft);
+  const pd=planDay(r.day)||plan.days.find(d=>d.name===r.dayName);
+  const toRows=sets=>sets.map(x=>({w:x.w||"",r:x.r||"",ok:true}));
+  const ex=[];
+  (pd?pd.exercises:[]).forEach(pe=>{const se=r.ex.find(x=>x.name===pe.name);ex.push({name:pe.name,sets:se?toRows(se.sets):Array.from({length:Math.max(1,pe.sets|0)},()=>({w:"",r:"",ok:false}))})});
+  r.ex.forEach(se=>{if(!ex.find(x=>x.name===se.name))ex.push({name:se.name,sets:toRows(se.sets)})});
+  draft={day:pd?pd.key:r.day,touched:true,editId:id,editDate:r.date,editName:r.dayName,ex};day=draft.day;
+  await store.set(K.draft,draft);showView("log");renderLog();
+}
+async function endEdit(){
+  const b=await store.get(K.backup,null);await store.set(K.backup,null);
+  const tk=todayKey();draft=b&&planDay(b.day)?b:(tk?freshDraft(tk):null);day=draft?draft.day:null;
+  await store.set(K.draft,draft);renderLog();window.scrollTo({top:0});
+}
+async function saveEdit(){
+  const ex=loggedEx();
+  if(!ex.length){toast("No sets left. To remove this workout, use Delete in History.",3500);return}
+  const id=draft.editId;const r=records[id];if(!r){await endEdit();return}
+  await putRecord(id,{...r,date:draft.editDate||r.date,ex});
+  await endEdit();toast("Workout updated");
+}
 $("#save-body").onclick=async()=>{
   const w=$("#bw").value.trim(),ws=$("#waist").value.trim(),a=$("#arm").value.trim();
   if(!w&&!ws&&!a){toast("Enter at least one number");return}
@@ -646,7 +710,8 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
   records=await store.get(K.rec,{});Object.values(records).forEach(r=>{if(!r.updatedAt)r.updatedAt=r.ts||Date.now()});
   dirty=new Set(await store.get(K.dirty,[]));meta=await store.get(K.meta,{});applyRecords();
   draft=await store.get(K.draft,null);
-  if(draft&&!planDay(draft.day))draft=null;
+  if(draft&&!draft.editId&&!planDay(draft.day))draft=null;
+  if(draft&&draft.editId&&!records[draft.editId])draft=null;
   const tk=todayKey();
   if(!draft||(!draft.touched&&draft.day!==tk))draft=tk?freshDraft(tk):null;
   day=draft?draft.day:null;
