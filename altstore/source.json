@@ -19,6 +19,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.0.12",
+          "buildVersion": "12",
+          "date": "2026-12-04T02:47:11Z",
+          "localizedDescription": "Streaks and widget fix\n• Day streak: any workout or cardio counts, and plan rest days never break it\n• Streak and your best streak on the Today card, in Progress and on the widget\n• Widget fix: it now finds its data after AltStore signs the app, so ticks and cardio show up\n• More shows when the widget last updated, to make problems easy to spot",
+          "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v1.0.12/LiftLog.ipa",
+          "size": 3401370,
+          "minOSVersion": "14.0"
+        },
+        {
           "version": "1.0.11",
           "buildVersion": "11",
           "date": "2026-12-04T02:43:00Z",
@@ -52,15 +61,6 @@
           "localizedDescription": "Workout log, progress charts and Claude plan sync. Includes the home-screen widget.",
           "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v1.0.8/LiftLog.ipa",
           "size": 3379938,
-          "minOSVersion": "14.0"
-        },
-        {
-          "version": "1.0.7",
-          "buildVersion": "7",
-          "date": "2026-12-02T00:21:23Z",
-          "localizedDescription": "Workout log, progress charts and Claude plan sync. Includes the home-screen widget.",
-          "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v1.0.7/LiftLog.ipa",
-          "size": 3376996,
           "minOSVersion": "14.0"
         }
       ],
