@@ -13,16 +13,31 @@ struct LLData: Decodable {
     let last: Last?
     let cardioWeekMin: Int?
     let cardioDates: [String]?
+    let streak: Int?
+    let bestStreak: Int?
 }
 
 enum LLStore {
-    static var group: String {
-        (Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String])?.first ?? "group.com.kalpsoni.liftlog"
+    /// AltStore/SideStore rename the App Group when they re-sign. They list the real ID under
+    /// ALTAppGroups, sometimes only in the main app's Info.plist, so check the widget, then the app.
+    static var groups: [String] {
+        var out: [String] = []
+        if let g = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] { out += g }
+        let appURL = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+        if let app = Bundle(url: appURL), let g = app.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] { out += g }
+        out.append("group.com.kalpsoni.liftlog")
+        var seen = Set<String>()
+        return out.filter { seen.insert($0).inserted }
     }
     static func load() -> LLData? {
-        guard let s = UserDefaults(suiteName: group)?.string(forKey: "liftlog.widget"),
-              let d = s.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(LLData.self, from: d)
+        for g in groups {
+            if let s = UserDefaults(suiteName: g)?.string(forKey: "liftlog.widget"),
+               let d = s.data(using: .utf8),
+               let decoded = try? JSONDecoder().decode(LLData.self, from: d) {
+                return decoded
+            }
+        }
+        return nil
     }
 }
 
@@ -33,6 +48,7 @@ struct Summary {
     let doneToday: Bool
     let cardioToday: Bool
     let cardioWeekMin: Int
+    let streak: Int
     let weekCount: Int
     let weekTarget: Int
     let last: LLData.Last?
@@ -62,6 +78,7 @@ struct Summary {
         doneToday = sessions.contains { $0.date == today }
         cardioToday = (data?.cardioDates ?? []).contains(today)
         cardioWeekMin = data?.cardioWeekMin ?? 0
+        streak = data?.streak ?? 0
         let start = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? now
         let startISO = Summary.iso(start)
         weekCount = Set(sessions.filter { $0.date >= startISO && $0.date <= today }.map { $0.date + $0.name }).count
@@ -131,7 +148,14 @@ struct TodayBlock: View {
                     .font(.system(size: 12, weight: .bold)).foregroundColor(llGreen)
             }
             Spacer(minLength: 2)
-            Text("\(s.weekCount)/\(s.weekTarget) this week").font(.system(size: 12, weight: .semibold))
+            HStack(spacing: 4) {
+                Text("\(s.weekCount)/\(s.weekTarget) this week").font(.system(size: 12, weight: .semibold))
+                Spacer(minLength: 2)
+                if s.streak > 0 {
+                    Image(systemName: "flame.fill").font(.system(size: 11)).foregroundColor(.orange)
+                    Text("\(s.streak)").font(.system(size: 12, weight: .bold))
+                }
+            }
             WeekBar(count: s.weekCount, target: s.weekTarget)
         }
     }

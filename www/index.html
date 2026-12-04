@@ -186,7 +186,7 @@ textarea{width:100%;min-height:160px;font:16px/1.45 var(--body);padding:10px;bor
     <div class="days" id="days"></div>
     <div id="rest-card" class="card rest" hidden>
       <h2>Rest day</h2>
-      <p class="note">Recovery is part of the program. Hit your protein, take creatine, and be asleep by 11. Want to train anyway? Pick a day above.</p>
+      <p class="note">Recovery is part of the program, and rest days don't break your streak. Hit your protein, take creatine, and be asleep by 11. Want to train anyway? Pick a day above.</p>
     </div>
     <div id="workout" class="stack">
       <div id="date-row" class="card" hidden></div>
@@ -296,7 +296,7 @@ const authStorage = Pref ? {
 const K = {backup:"liftlog.draftBackup", rec:"liftlog.records", draft:"liftlog.draft", plan:"liftlog.plan", dirty:"liftlog.dirty", meta:"liftlog.meta", timer:"liftlog.rest"};
 
 /* ---------- State ---------- */
-let wellness=[], cardios=[], changelog=[], foods={}, records={}, sessions=[], checkins=[], draft=null, day=null, plan=null, dirty=new Set(), meta={};
+let widgetStatus=null, wellness=[], cardios=[], changelog=[], foods={}, records={}, sessions=[], checkins=[], draft=null, day=null, plan=null, dirty=new Set(), meta={};
 let sb=null, user=null, syncing=false, syncTimer=null;
 
 /* ---------- Dates ---------- */
@@ -401,15 +401,17 @@ function renderCardioForm(){
   </div>`;
 }
 function todaySessions(){const d=todayISO();return sessions.filter(s=>s.date===d)}
+function streakLine(){const st=streakInfo();return st.current?`<p class="note"><b style="color:var(--ink)">${st.current}-day streak</b>${st.best>st.current?` · best ${st.best}`:" · your best yet"}</p>`:""}
 function renderToday(){
   const c=$("#today-card"), l=todaySessions(), tc=todayCardio();
   if(!l.length&&!tc.length){c.hidden=true;return}
-  if(!l.length){c.innerHTML=`<div class="ex-head"><span class="ex-name">Today: Cardio ✓</span></div>${tc.map(x=>`<p class="note">${esc(cardioSummary(x))}</p>`).join("")}
+  if(!l.length){c.innerHTML=`<div class="ex-head"><span class="ex-name">Today: Cardio ✓</span></div>${tc.map(x=>`<p class="note">${esc(cardioSummary(x))}</p>`).join("")}${streakLine()}
     <div class="row"><button class="btn ghost" data-editc="${esc(tc[0].id)}">Edit</button><button class="btn primary" data-send="today">Send to trainer</button></div>`;c.hidden=!!(draft&&draft.editId);return}
   const s=l[0];const prs=prsFor(s);
   c.innerHTML=`<div class="ex-head"><span class="ex-name">Today: ${esc(s.dayName)} ✓</span><span class="target">${volOf(s).toLocaleString()} lb</span></div>
     ${prs.length?`<p class="note">${prs.map(p=>`<span class="pill pr">PR</span> ${esc(p.name)} ${p.w} lb`).join("<br>")}</p>`:""}
     ${tc.map(x=>`<p class="note"><span class="pill cardio">Cardio</span> ${esc(cardioSummary(x))}</p>`).join("")}
+    ${streakLine()}
     <div class="row"><button class="btn ghost" data-edit="${esc(s.id)}">Add sets / edit</button><button class="btn primary" data-send="today">Send to trainer</button></div>`;
   c.hidden=!!(draft&&draft.editId);
 }
@@ -619,6 +621,21 @@ function renderFood(){
     </div>`;
 }
 
+/* ---------- Streak ---------- */
+/* A day counts if you logged a workout or cardio. Plan rest days never break the streak,
+   and today only counts once you log something (you still have time). */
+function activeDates(){return new Set(sessions.map(x=>x.date).concat(cardios.map(x=>x.date)))}
+function isRestDay(d){return !plan.days.some(x=>x.weekday===d.getDay())}
+function streakInfo(){
+  const act=activeDates();if(!act.size)return {current:0,best:0};
+  const d=new Date();d.setHours(0,0,0,0);let cur=0;
+  if(act.has(isoOf(d)))cur++;d.setDate(d.getDate()-1);
+  for(let i=0;i<730;i++){if(act.has(isoOf(d)))cur++;else if(!isRestDay(d))break;d.setDate(d.getDate()-1)}
+  const first=[...act].sort()[0];const t=parseISO(first);const end=new Date();end.setHours(0,0,0,0);let run=0,best=0;
+  for(;t<=end;t.setDate(t.getDate()+1)){const iso=isoOf(t);if(act.has(iso)){run++;best=Math.max(best,run)}else if(!isRestDay(t)&&iso!==todayISO())run=0}
+  return {current:cur,best:Math.max(best,cur)};
+}
+
 /* ---------- Progress ---------- */
 let progEx=null;
 function weeklyCounts(n){const out=[];const ws=weekStart(new Date());for(let i=n-1;i>=0;i--){const s=new Date(ws);s.setDate(s.getDate()-7*i);const e=new Date(s);e.setDate(e.getDate()+7);
@@ -646,7 +663,7 @@ function renderProg(){
   v.innerHTML=`<div class="tiles two">
       <div class="tile"><b>${thisWeek}/${target}</b><span>Workouts this week</span></div>
       <div class="tile"><b>${cMin}<span style="font-size:14px;color:var(--muted)"> min</span></b><span>Cardio this week · ${cw.length}×</span></div>
-      <div class="tile"><b>${streak}</b><span>Week streak</span></div>
+      <div class="tile"><b>${streakInfo().current}<span style="font-size:14px;color:var(--muted)"> days</span></b><span>Streak · best ${streakInfo().best}${streak?` · ${streak} full wk`:""}</span></div>
       <div class="tile"><b>${prCount}</b><span>PRs, 30 days</span></div>
     </div>
     <div class="card stack"><h2>Workouts per week</h2>${barChart(wk.map(w=>({label:w.label,v:w.v})),target)}<p class="note">Green dashed line is your plan's ${target} sessions a week.</p></div>
@@ -722,7 +739,7 @@ function renderWhatsNew(){
 }
 function renderMore(){renderAccount();renderPlanCard();renderChangelog();
   $("#backup-note").textContent=user?"Your log is backed up to the cloud. A file backup is still handy before reinstalling.":"Your log lives only on this phone, and deleting the app deletes it. Sign in above, or share a backup now and then.";
-  $("#data-stats").textContent=`On this phone: ${sessions.length} workout${sessions.length===1?"":"s"}, ${cardios.length} cardio, ${wellness.length} recovery days, ${checkins.length} check-in${checkins.length===1?"":"s"}.${appVersion()?` App version ${appVersion()}.`:""}`}
+  $("#data-stats").textContent=`On this phone: ${sessions.length} workout${sessions.length===1?"":"s"}, ${cardios.length} cardio, ${wellness.length} recovery days, ${checkins.length} check-in${checkins.length===1?"":"s"}.${appVersion()?` App version ${appVersion()}.`:""}${WidgetBridge?(widgetStatus?(widgetStatus.ok?` Widget updated ${new Date(widgetStatus.at).toLocaleTimeString()}.`:` Widget error: ${widgetStatus.err}`):" Widget not updated yet."):""}`}
 
 function parseCSV(text){const rows=[];let row=[],f="",q=false;
   for(let i=0;i<text.length;i++){const c=text[i];
@@ -890,8 +907,8 @@ function pushWidget(){
     sessions:sessions.slice(0,30).map(s=>({date:s.date,name:s.dayName})),dates,
     last:l?{name:l.dayName,date:l.date,volume:volOf(l),exercises:l.ex.length}:null,
     cardioWeekMin:cardios.filter(c=>parseISO(c.date)>=weekStart(new Date())).reduce((a,c)=>a+(parseInt(c.min)||0),0),
-    cardioDates:[...new Set(cardios.map(c=>c.date))].slice(0,14)};
-  WidgetBridge.update({json:JSON.stringify(data)}).catch(()=>{});
+    cardioDates:[...new Set(cardios.map(c=>c.date))].slice(0,14),streak:streakInfo().current,bestStreak:streakInfo().best};
+  WidgetBridge.update({json:JSON.stringify(data)}).then(r=>{widgetStatus={ok:true,at:Date.now(),groups:(r&&r.groups)||[]}}).catch(e=>{widgetStatus={ok:false,at:Date.now(),err:String(e&&e.message||e)}});
 }
 
 /* ---------- Events ---------- */

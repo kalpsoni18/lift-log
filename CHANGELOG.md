@@ -2,6 +2,13 @@
 
 Shown in the app under **More → What's new**. The newest entry sets the version CI builds.
 
+## 1.0.12 · Streaks and widget fix (2026-12-03)
+
+- Day streak: any workout or cardio counts, and plan rest days never break it
+- Streak and your best streak on the Today card, in Progress and on the widget
+- Widget fix: it now finds its data after AltStore signs the app, so ticks and cardio show up
+- More shows when the widget last updated, to make problems easy to spot
+
 ## 1.0.11 · No more zooming (2026-12-03)
 
 - Double-tap and pinch no longer zoom the app

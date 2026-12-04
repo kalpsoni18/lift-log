@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.0.12",
+    "date": "2026-12-03",
+    "title": "Streaks and widget fix",
+    "items": [
+      "Day streak: any workout or cardio counts, and plan rest days never break it",
+      "Streak and your best streak on the Today card, in Progress and on the widget",
+      "Widget fix: it now finds its data after AltStore signs the app, so ticks and cardio show up",
+      "More shows when the widget last updated, to make problems easy to spot"
+    ]
+  },
+  {
     "version": "1.0.11",
     "date": "2026-12-03",
     "title": "No more zooming",

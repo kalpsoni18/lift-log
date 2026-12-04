@@ -12,8 +12,11 @@ public class WidgetBridgePlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     /// AltStore/SideStore rename App Groups when they re-sign and list the real ID under ALTAppGroups.
-    static var groupId: String {
-        (Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String])?.first ?? "group.com.kalpsoni.liftlog"
+    static var groupIds: [String] {
+        var out = (Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String]) ?? []
+        out.append("group.com.kalpsoni.liftlog")
+        var seen = Set<String>()
+        return out.filter { seen.insert($0).inserted }
     }
 
     @objc func update(_ call: CAPPluginCall) {
@@ -21,12 +24,19 @@ public class WidgetBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("json is required")
             return
         }
-        guard let defaults = UserDefaults(suiteName: WidgetBridgePlugin.groupId) else {
-            call.reject("App Group is not available")
-            return
+        var written: [String] = []
+        for id in WidgetBridgePlugin.groupIds {
+            if let defaults = UserDefaults(suiteName: id),
+               FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) != nil {
+                defaults.set(json, forKey: "liftlog.widget")
+                written.append(id)
+            }
         }
-        defaults.set(json, forKey: "liftlog.widget")
         WidgetCenter.shared.reloadAllTimelines()
-        call.resolve()
+        if written.isEmpty {
+            call.reject("No App Group available (tried \(WidgetBridgePlugin.groupIds.joined(separator: ", ")))")
+        } else {
+            call.resolve(["groups": written])
+        }
     }
 }
