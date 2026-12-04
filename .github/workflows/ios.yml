@@ -44,6 +44,9 @@ jobs:
       - name: Sync web app into iOS project
         run: npx cap sync ios
 
+      - name: Read app version from changelog
+        run: echo "APP_VERSION=$(python3 -c 'import json;print(json.load(open("www/changelog.json"))[0]["version"])')" >> "$GITHUB_ENV"
+
       - name: Build IPA (unsigned; AltStore signs it on your phone)
         id: build
         env:
@@ -63,16 +66,27 @@ jobs:
           name: LiftLog-ipa
           path: LiftLog.ipa
 
+      - name: Write release notes
+        run: |
+          python3 - <<'EOF'
+          import json, os
+          v = json.load(open("www/changelog.json"))[0]
+          lines = [f"## {v['version']} · {v.get('title','')}", ""] + [f"- {i}" for i in v.get("items", [])]
+          lines += ["", f"Home-screen widget included: {os.environ.get('WIDGET','?')}", "", "Install: AltStore → Sources → Lift Log, or download LiftLog.ipa and Share → AltStore."]
+          open("release-notes.md", "w").write("\n".join(lines) + "\n")
+          EOF
+        env:
+          WIDGET: ${{ steps.build.outputs.widget }}
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.build.outputs.version }}
           name: Lift Log ${{ steps.build.outputs.version }}
-          body: |
-            Download `LiftLog.ipa` on your iPhone, then Share → AltStore.
-            Home-screen widget included: ${{ steps.build.outputs.widget }}
+          body_path: release-notes.md
           files: LiftLog.ipa
           make_latest: true
+          overwrite_files: true
 
       - name: Update AltStore source
         env:

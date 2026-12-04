@@ -1,7 +1,7 @@
-const CACHE = "liftlog-v2";
+const CACHE = "liftlog-v3";
 const FILES = [
   "./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png",
-  "fonts/fonts.css", "config.js", "plan.default.js", "vendor/capacitor.js", "vendor/supabase.js",
+  "fonts/fonts.css", "config.js", "plan.default.js", "changelog.json", "vendor/capacitor.js", "vendor/supabase.js",
   "fonts/barlow-latin-400-normal.woff2", "fonts/barlow-latin-500-normal.woff2", "fonts/barlow-latin-600-normal.woff2",
   "fonts/barlow-condensed-latin-600-normal.woff2", "fonts/barlow-condensed-latin-700-normal.woff2", "fonts/barlow-condensed-latin-800-normal.woff2"
 ];

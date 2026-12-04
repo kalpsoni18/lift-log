@@ -3,7 +3,7 @@
 # restores the plain Capacitor project and builds the app on its own so a release still ships.
 set -euo pipefail
 
-VERSION="1.0.${RUN_NUMBER:-0}"
+VERSION="${APP_VERSION:-1.0.${RUN_NUMBER:-0}}"
 BUILD="${RUN_NUMBER:-1}"
 APP_DIR=ios/App
 

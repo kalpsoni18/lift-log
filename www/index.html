@@ -87,6 +87,21 @@ details.card>summary::-webkit-details-marker{display:none}
 .rec{font-size:13px;line-height:1.35}
 .rec b{font-weight:700}
 .tips{font-size:13px;color:var(--muted)}
+.tiles.two{grid-template-columns:repeat(2,1fr)}
+.date-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.date-row input{font:600 16px var(--body);padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink)}
+.add-ex{display:flex;gap:8px}
+.add-ex input{flex:1;min-width:0;font:500 16px var(--body);padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink)}
+.ex-x{border:0;background:transparent;color:var(--muted);font-size:18px;cursor:pointer;padding:0 4px}
+.cardio-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.field select,.field textarea{font:500 16px var(--body)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:7px 12px;font:600 14px var(--body);cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--plate);border-color:var(--plate);color:var(--plate-ink)}
+.cl-ver{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.cl-ver:first-of-type{border-top:0;padding-top:0;margin-top:0}
+.cl-ver ul{margin:4px 0 0;padding-left:18px;font-size:13px;color:var(--muted)}
+.pill.cardio{background:var(--good);color:#fff}
 .meal{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:start;padding-block:10px;border-top:1px solid var(--line)}
 .meal:first-of-type{border-top:0}
 .meal .t{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -163,6 +178,7 @@ textarea{width:100%;min-height:160px;font:14px/1.45 var(--body);padding:10px;bor
   </div>
 
   <section id="view-log" class="stack">
+    <div id="whatsnew-card" class="card stack" hidden></div>
     <div id="today-card" class="card export stack" hidden></div>
     <div id="edit-card" class="card stack" hidden></div>
     <div class="days" id="days"></div>
@@ -171,6 +187,7 @@ textarea{width:100%;min-height:160px;font:14px/1.45 var(--body);padding:10px;bor
       <p class="note">Recovery is part of the program. Hit your protein, take creatine, and be asleep by 11. Want to train anyway? Pick a day above.</p>
     </div>
     <div id="workout" class="stack">
+      <div id="date-row" class="card" hidden></div>
       <details class="card tips">
         <summary><b style="color:var(--ink)">Training for size</b> · how the recommendations work</summary>
         <ul>
@@ -211,6 +228,15 @@ textarea{width:100%;min-height:160px;font:14px/1.45 var(--body);padding:10px;bor
   <section id="view-more" class="stack" hidden>
     <div class="card stack" id="account-card"></div>
     <div class="card stack" id="plan-card"></div>
+    <div class="card stack" id="changelog-card"></div>
+    <div class="card stack">
+      <h2>WHOOP &amp; Apple Health</h2>
+      <p class="note"><b style="color:var(--ink)">WHOOP:</b> WHOOP app → More → App Settings → Data Export. Unzip it in Files, then pick <b>workouts.csv</b> (cardio) and <b>physiological_cycles.csv</b> (recovery and sleep).</p>
+      <p class="note"><b style="color:var(--ink)">Apple Health:</b> Health → your photo → Export All Health Data → save to Files. Tap the zip to unzip it, then pick <b>export.xml</b> from the apple_health_export folder. Workouts come in as cardio.</p>
+      <p class="note">Gym sessions from WHOOP or Apple Health are skipped, since you log those here. Importing the same file again only adds what's new.</p>
+      <label class="btn primary file-btn" for="import-health">Import WHOOP or Apple Health file<input id="import-health" type="file" accept=".csv,.xml,text/csv,text/xml,application/xml"></label>
+      <p class="note" id="import-progress" hidden></p>
+    </div>
     <div class="card stack">
       <h2>Bring your history over</h2>
       <p class="note">In the Lift Log on Claude, open History and tap <b>Save CSV</b>, then pick that file here. A backup file from this app works too. Workouts you already have are skipped.</p>
@@ -231,6 +257,7 @@ textarea{width:100%;min-height:160px;font:14px/1.45 var(--body);padding:10px;bor
     <p class="note" id="data-stats"></p>
   </section>
 </div>
+<datalist id="ex-names"></datalist>
 <button class="timer" id="timer" hidden></button>
 <div class="toast" id="toast" hidden></div>
 
@@ -263,7 +290,7 @@ const authStorage = Pref ? {
 const K = {backup:"liftlog.draftBackup", rec:"liftlog.records", draft:"liftlog.draft", plan:"liftlog.plan", dirty:"liftlog.dirty", meta:"liftlog.meta", timer:"liftlog.rest"};
 
 /* ---------- State ---------- */
-let foods={}, records={}, sessions=[], checkins=[], draft=null, day=null, plan=null, dirty=new Set(), meta={};
+let wellness=[], cardios=[], changelog=[], foods={}, records={}, sessions=[], checkins=[], draft=null, day=null, plan=null, dirty=new Set(), meta={};
 let sb=null, user=null, syncing=false, syncTimer=null;
 
 /* ---------- Dates ---------- */
@@ -278,7 +305,8 @@ function toast(msg,ms){const t=$("#toast");t.textContent=msg;t.hidden=false;clea
 $("#today").textContent = fmtDate(todayISO());
 
 /* ---------- Plan ---------- */
-function planDay(key){return plan.days.find(d=>d.key===key)}
+const PT_DAY={key:"PT",name:"Trainer session",weekday:null,exercises:[]};
+function planDay(key){if(key==="PT")return PT_DAY;if(key==="CARDIO")return {key:"CARDIO",name:"Cardio",weekday:null,exercises:[]};return plan.days.find(d=>d.key===key)}
 function todayKey(){const wd=new Date().getDay();const d=plan.days.find(x=>x.weekday===wd);return d?d.key:null}
 const WD=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 function validPlan(p){return p&&Array.isArray(p.days)&&p.days.length&&p.days.every(d=>d&&d.key&&d.name&&Array.isArray(d.exercises))}
@@ -289,13 +317,19 @@ function applyRecords(){
   sessions=recs.filter(r=>r.kind==="session").sort((a,b)=>b.ts-a.ts);
   checkins=recs.filter(r=>r.kind==="body").sort((a,b)=>b.ts-a.ts);
   foods={};recs.filter(r=>r.kind==="food").forEach(r=>{foods[r.date]=r});
+  wellness=recs.filter(r=>r.kind==="wellness").sort((a,b)=>a.date.localeCompare(b.date));
+  cardios=recs.filter(r=>r.kind==="cardio").sort((a,b)=>(b.date+String(b.ts)).localeCompare(a.date+String(a.ts)));
 }
 async function saveRecords(){await store.set(K.rec,records);await store.set(K.dirty,[...dirty])}
 async function putRecord(id,doc){doc.updatedAt=Date.now();records[id]=doc;dirty.add(id);await saveRecords();applyRecords();afterChange()}
-async function removeRecord(id){const r=records[id];if(!r)return;r.deleted=true;r.updatedAt=Date.now();dirty.add(id);await saveRecords();applyRecords();renderHist();renderToday();afterChange();toast("Workout deleted")}
+async function removeRecord(id){const r=records[id];if(!r)return;r.deleted=true;r.updatedAt=Date.now();dirty.add(id);await saveRecords();applyRecords();renderHist();renderToday();afterChange();toast(r.kind==="cardio"?"Cardio deleted":r.kind==="body"?"Check-in deleted":"Workout deleted")}
 function afterChange(){pushWidget();scheduleSync()}
 function saveDraft(){draft.touched=true;store.set(K.draft,draft)}
-function freshDraft(key){const d=planDay(key);return {day:key,touched:false,ex:d.exercises.map(e=>({name:e.name,sets:Array.from({length:Math.max(1,e.sets|0)},()=>({w:"",r:"",ok:false}))}))}}
+const CARDIO_TYPES=["StairMaster","Treadmill","Run","Incline walk","Bike","Elliptical","Rower","Walk","Other"];
+function freshDraft(key){
+  if(key==="CARDIO")return {day:key,touched:false,date:todayISO(),cardio:{type:"StairMaster",min:"",km:"",kcal:"",hr:"",steps:"",notes:""},ex:[]};
+  const d=planDay(key);return {day:key,touched:false,date:todayISO(),ex:d.exercises.map(e=>({name:e.name,sets:Array.from({length:Math.max(1,e.sets|0)},()=>({w:"",r:"",ok:false}))}))};
+}
 
 /* ---------- Math ---------- */
 const num=v=>parseFloat(v)||0;
@@ -334,34 +368,65 @@ function lastFor(name){for(const s of sessions){const e=s.ex.find(x=>x.name===na
 
 /* ---------- Log ---------- */
 function renderDays(){
-  $("#days").innerHTML = plan.days.map(d=>`<button data-day="${esc(d.key)}" aria-pressed="${d.key===day}">${esc(d.name)}<small>${d.weekday!=null?WD[d.weekday]:""}</small></button>`).join("");
+  $("#days").innerHTML = plan.days.map(d=>`<button data-day="${esc(d.key)}" aria-pressed="${d.key===day}">${esc(d.name)}<small>${d.weekday!=null?WD[d.weekday]:""}</small></button>`).join("")
+    +`<button data-day="PT" aria-pressed="${day==="PT"}">Trainer session<small>Custom</small></button><button data-day="CARDIO" aria-pressed="${day==="CARDIO"}">Cardio<small>Any day</small></button>`;
+}
+function cardioSummary(c){return [c.type,c.min?`${c.min} min`:"",c.km?`${c.km} km`:"",c.steps?`${c.steps} steps`:"",c.kcal?`${c.kcal} kcal`:""].filter(Boolean).join(" · ")}
+function renderDateRow(){
+  const r=$("#date-row");if(!draft||draft.editId){r.hidden=true;return}
+  const d=draft.date||todayISO();
+  r.innerHTML=`<div class="date-row"><span class="note">Logging for <b style="color:var(--ink)">${d===todayISO()?"today":esc(fmtDate(d))}</b></span><input id="log-date" type="date" value="${esc(d)}" max="${todayISO()}" aria-label="Workout date"></div>`;
+  r.hidden=false;
+}
+function renderCardioForm(){
+  const c=draft.cardio;
+  $("#exercises").innerHTML=`<div class="ex stack">
+    <div class="ex-head"><span class="ex-name">Cardio</span><span class="target">${esc(cardioSummary(c)||"")}</span></div>
+    <div class="chips">${CARDIO_TYPES.map(t=>`<button class="chip" data-ctype="${esc(t)}" aria-pressed="${c.type===t}">${esc(t)}</button>`).join("")}</div>
+    <div class="cardio-grid">
+      <label class="field" for="c-min">Minutes<input id="c-min" data-c="min" inputmode="numeric" placeholder="20" value="${esc(c.min)}"></label>
+      <label class="field" for="c-kcal">Calories<input id="c-kcal" data-c="kcal" inputmode="numeric" placeholder="optional" value="${esc(c.kcal)}"></label>
+      <label class="field" for="c-km">Distance km<input id="c-km" data-c="km" inputmode="decimal" placeholder="optional" value="${esc(c.km)}"></label>
+      <label class="field" for="c-steps">Steps / floors<input id="c-steps" data-c="steps" inputmode="numeric" placeholder="optional" value="${esc(c.steps)}"></label>
+      <label class="field" for="c-hr">Avg heart rate<input id="c-hr" data-c="hr" inputmode="numeric" placeholder="optional" value="${esc(c.hr)}"></label>
+      <label class="field" for="c-level">Level / speed<input id="c-level" data-c="level" placeholder="optional" value="${esc(c.level||"")}"></label>
+    </div>
+    <label class="field left" for="c-notes">Notes<input id="c-notes" data-c="notes" placeholder="e.g. intervals, how it felt" value="${esc(c.notes)}"></label>
+  </div>`;
 }
 function todaySessions(){const d=todayISO();return sessions.filter(s=>s.date===d)}
 function renderToday(){
-  const c=$("#today-card"), l=todaySessions();
-  if(!l.length){c.hidden=true;return}
+  const c=$("#today-card"), l=todaySessions(), tc=todayCardio();
+  if(!l.length&&!tc.length){c.hidden=true;return}
+  if(!l.length){c.innerHTML=`<div class="ex-head"><span class="ex-name">Today: Cardio ✓</span></div>${tc.map(x=>`<p class="note">${esc(cardioSummary(x))}</p>`).join("")}
+    <div class="row"><button class="btn ghost" data-editc="${esc(tc[0].id)}">Edit</button><button class="btn primary" data-send="today">Send to trainer</button></div>`;c.hidden=!!(draft&&draft.editId);return}
   const s=l[0];const prs=prsFor(s);
   c.innerHTML=`<div class="ex-head"><span class="ex-name">Today: ${esc(s.dayName)} ✓</span><span class="target">${volOf(s).toLocaleString()} lb</span></div>
     ${prs.length?`<p class="note">${prs.map(p=>`<span class="pill pr">PR</span> ${esc(p.name)} ${p.w} lb`).join("<br>")}</p>`:""}
+    ${tc.map(x=>`<p class="note"><span class="pill cardio">Cardio</span> ${esc(cardioSummary(x))}</p>`).join("")}
     <div class="row"><button class="btn ghost" data-edit="${esc(s.id)}">Add sets / edit</button><button class="btn primary" data-send="today">Send to trainer</button></div>`;
   c.hidden=!!(draft&&draft.editId);
 }
+function todayCardio(){const d=todayISO();return cardios.filter(x=>x.date===d)}
 function renderEditCard(){
   const c=$("#edit-card"),editing=!!(draft&&draft.editId);
   $("#days").hidden=editing;c.hidden=!editing;
   $("#clear-draft").textContent=editing?"Cancel":"Reset";
-  $("#save-session").textContent=editing?"Save changes":"Finish workout";
+  const isCardio=!!(draft&&draft.day==="CARDIO");
+  $("#save-session").textContent=editing?"Save changes":isCardio?"Save cardio":"Finish workout";
   if(!editing)return;
   c.innerHTML=`<div class="ex-head"><span class="ex-name">Editing: ${esc(draft.editName)}</span><span class="pill">${fmtDate(draft.editDate)}</span></div>
     <label class="field left" for="edit-date">Date<input id="edit-date" type="date" value="${esc(draft.editDate)}"></label>
     <p class="note">Change any weight or reps, fill in sets you missed, or clear both boxes to remove a set. Then tap <b>Save changes</b>.</p>`;
 }
 function renderLog(){
-  renderToday();renderDays();renderEditCard();
+  renderToday();renderDays();renderEditCard();renderDateRow();renderWhatsNew();
   $("#finish-confirm").hidden=true;$("#log-actions").hidden=false;
   const rest=!draft;
   $("#rest-card").hidden=!rest; $("#workout").hidden=rest;
   if(rest) return;
+  const tips=document.querySelector("#workout .tips");if(tips)tips.hidden=draft.day==="CARDIO";
+  if(draft.day==="CARDIO"){renderCardioForm();return}
   const editing=!!draft.editId;
   const pd=planDay(day);
   $("#exercises").innerHTML = draft.ex.map((e,i)=>{
@@ -369,7 +434,7 @@ function renderLog(){
     const last=lastFor(e.name);
     const rec=editing?{w:null,reps:null,text:""}:recommend(e.name,pe&&pe.target,pe&&pe.sets);
     const lastTxt=last?`Last (${fmtDate(last.date)}): <b>${last.sets.map(s=>`${esc(s.w||"–")}×${esc(s.r||"–")}`).join(", ")}</b>`:"First time: pick a weight that leaves 1–2 reps in the tank at the top of the range.";
-    return `<div class="ex"><div class="ex-head"><span class="ex-name">${esc(e.name)}</span><span class="target">${esc(pe?pe.target:"")}</span></div>
+    return `<div class="ex"><div class="ex-head"><span class="ex-name">${esc(e.name)}</span><span class="row" style="align-items:center;flex-wrap:nowrap;gap:4px"><span class="target">${esc(pe?pe.target:"")}</span>${pe?"":`<button class="ex-x" data-rmex="${i}" aria-label="Remove ${esc(e.name)}">✕</button>`}</span></div>
       ${editing?"":`<div class="last">${lastTxt}</div>
       <div class="rec"><span class="pill rec">Recommended</span> ${rec.text}</div>`}
       ${pe&&pe.note?`<div class="note">${esc(pe.note)}</div>`:""}
@@ -380,6 +445,11 @@ function renderLog(){
         <button class="done" data-i="${i}" data-j="${j}" data-rest="${restFor(pe&&pe.target)}" aria-pressed="${s.ok}" aria-label="Mark set ${j+1} done">✓</button></div>`).join("")}</div>
       <div class="row"><button class="btn ghost small" data-add="${i}">+ Set</button></div></div>`;
   }).join("");
+  $("#exercises").insertAdjacentHTML("beforeend",`<div class="card stack">
+    <span class="note">${draft.day==="PT"?(draft.ex.length?"Add another exercise from your trainer:":"Add the exercises your trainer gives you, one at a time:"):"Add an extra exercise:"}</span>
+    <div class="add-ex"><input id="new-ex" list="ex-names" placeholder="Exercise name" autocapitalize="sentences"><button class="btn primary small" id="add-ex" style="flex:none">Add</button></div>
+  </div>`);
+  $("#ex-names").innerHTML=[...new Set(plan.days.flatMap(d=>d.exercises.map(e=>e.name)).concat(sessions.flatMap(x=>x.ex.map(e=>e.name))))].sort().map(n=>`<option value="${esc(n)}"></option>`).join("");
 }
 
 /* ---------- Rest timer ---------- */
@@ -393,7 +463,7 @@ $("#timer").onclick=()=>{clearInterval(restInt);restEnd=0;$("#timer").hidden=tru
 /* ---------- History + sending ---------- */
 function renderHist(){
   const v=$("#view-hist");
-  if(!sessions.length){v.innerHTML=`<div class="card empty">No workouts yet. Finish a session on the Log tab, or import your history from More.</div>`;return}
+  if(!sessions.length&&!cardios.length){v.innerHTML=`<div class="card empty">No workouts yet. Finish a session on the Log tab, or import your history from More.</div>`;return}
   const exportCard=`<div class="card export stack">
     <h2>Send to trainer</h2>
     <button class="btn primary" data-send="today">Today's workout</button>
@@ -403,18 +473,29 @@ function renderHist(){
       <button class="btn ghost small" data-send="csv">CSV</button>
     </div>
   </div>`;
-  v.innerHTML=exportCard+sessions.map(s=>{const prs=prsFor(s);return `<details class="card hist-item"><summary><span><span class="pill">${esc(s.dayName)}</span> ${fmtDate(s.date)}${prs.length?` <span class="pill pr">${prs.length} PR</span>`:""}</span><span class="row" style="align-items:center;flex-wrap:nowrap"><span class="note">${volOf(s).toLocaleString()} lb</span><button class="btn ghost small" data-copy="${esc(s.id)}">Send</button></span></summary>
-    <div class="hist-body">${s.ex.map(e=>`<div><span>${esc(e.name)}</span><span>${e.sets.map(x=>`${esc(x.w||"–")}×${esc(x.r||"–")}`).join(", ")}</span></div>`).join("")}
-    <div style="justify-content:flex-end;gap:8px;margin-top:6px"><button class="btn ghost small" data-edit="${esc(s.id)}">Edit</button><button class="btn danger small" data-del="${esc(s.id)}">Delete</button></div></div></details>`}).join("");
+  const items=sessions.map(x=>({t:"s",x})).concat(cardios.map(x=>({t:"c",x}))).sort((a,b)=>(b.x.date+String(b.x.ts)).localeCompare(a.x.date+String(a.x.ts)));
+  v.innerHTML=exportCard+items.map(({t,x})=>t==="c"?cardioCard(x):sessionCard(x)).join("");
 }
+function cardioCard(c){return `<details class="card hist-item"><summary><span><span class="pill cardio">Cardio</span> ${fmtDate(c.date)}</span><span class="row" style="align-items:center;flex-wrap:nowrap"><span class="note">${esc(c.type)}${c.min?` · ${esc(c.min)} min`:""}</span><button class="btn ghost small" data-copyc="${esc(c.id)}">Send</button></span></summary>
+    <div class="hist-body">${[["Type",c.type],["Minutes",c.min],["Distance",c.km&&c.km+" km"],["Steps / floors",c.steps],["Calories",c.kcal&&c.kcal+" kcal"],["Avg heart rate",c.hr&&c.hr+" bpm"],["Level / speed",c.level],["Notes",c.notes]].filter(r=>r[1]).map(r=>`<div><span>${r[0]}</span><span>${esc(r[1])}</span></div>`).join("")}
+    <div style="justify-content:flex-end;gap:8px;margin-top:6px"><button class="btn ghost small" data-editc="${esc(c.id)}">Edit</button><button class="btn danger small" data-del="${esc(c.id)}">Delete</button></div></div></details>`}
+function sessionCard(s){{const prs=prsFor(s);return `<details class="card hist-item"><summary><span><span class="pill">${esc(s.dayName)}</span> ${fmtDate(s.date)}${prs.length?` <span class="pill pr">${prs.length} PR</span>`:""}</span><span class="row" style="align-items:center;flex-wrap:nowrap"><span class="note">${volOf(s).toLocaleString()} lb</span><button class="btn ghost small" data-copy="${esc(s.id)}">Send</button></span></summary>
+    <div class="hist-body">${s.ex.map(e=>`<div><span>${esc(e.name)}</span><span>${e.sets.map(x=>`${esc(x.w||"–")}×${esc(x.r||"–")}`).join(", ")}</span></div>`).join("")}
+    <div style="justify-content:flex-end;gap:8px;margin-top:6px"><button class="btn ghost small" data-edit="${esc(s.id)}">Edit</button><button class="btn danger small" data-del="${esc(s.id)}">Delete</button></div></div></details>`}}
 function setLine(x,i){const w=x.w?`${x.w} lb`:"bodyweight";return `   • Set ${i+1}: ${w} × ${x.r||"–"} reps`}
 function sessionText(s,single=true){
   const lines=single?[`*${s.date===todayISO()?"Today's Logged Workout":"Logged Workout"}*`,`${s.dayName} · ${fmtLong(s.date)}`,""]:[`*${s.dayName}*`,fmtLong(s.date),""];
   s.ex.forEach((e,i)=>{lines.push(`*${i+1}. ${e.name}*`);e.sets.forEach((x,j)=>lines.push(setLine(x,j)));lines.push("")});
   return lines.join("\n").trimEnd();
 }
-function reportText(list,title){const o=list.slice().sort((a,b)=>a.ts-b.ts);return [`*${title}*\n_${o.length} workout${o.length===1?"":"s"}_`].concat(o.map(s=>sessionText(s,false))).join("\n\n————————\n\n")}
-function lastDays(n){const cut=new Date();cut.setHours(0,0,0,0);cut.setDate(cut.getDate()-(n-1));return sessions.filter(s=>parseISO(s.date)>=cut)}
+function cardioText(c,single=true){
+  const lines=single?[`*${c.date===todayISO()?"Today's Cardio":"Cardio"}*`,`${c.type} · ${fmtLong(c.date)}`,""]:[`*Cardio: ${c.type}*`,fmtLong(c.date),""];
+  [["Duration",c.min&&c.min+" min"],["Distance",c.km&&c.km+" km"],["Steps / floors",c.steps],["Calories",c.kcal&&c.kcal+" kcal"],["Avg heart rate",c.hr&&c.hr+" bpm"],["Level / speed",c.level],["Notes",c.notes]].filter(r=>r[1]).forEach(r=>lines.push(`   • ${r[0]}: ${r[1]}`));
+  return lines.join("\n").trimEnd();
+}
+function itemText(x,single){return x.kind==="cardio"?cardioText(x,single):sessionText(x,single)}
+function reportText(list,title){const o=list.slice().sort((a,b)=>(a.date+String(a.ts)).localeCompare(b.date+String(b.ts)));return [`*${title}*\n_${o.length} session${o.length===1?"":"s"}_`].concat(o.map(s=>itemText(s,false))).join("\n\n————————\n\n")}
+function lastDays(n){const cut=new Date();cut.setHours(0,0,0,0);cut.setDate(cut.getDate()-(n-1));return sessions.concat(cardios).filter(s=>parseISO(s.date)>=cut)}
 function csvOf(list){const q=v=>{const s=String(v??"");return /[",\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s};
   const rows=[["date","workout","exercise","set","weight_lb","reps"]];
   list.slice().sort((a,b)=>a.ts-b.ts).forEach(s=>s.ex.forEach(e=>e.sets.forEach((x,i)=>rows.push([s.date,s.dayName,e.name,i+1,x.w,x.r]))));
@@ -428,9 +509,9 @@ async function shareText(txt,title){
   try{await navigator.clipboard.writeText(txt);toast("Copied. Paste it in WhatsApp")}catch(e){showFallback(txt)}
 }
 function doSend(kind){
-  if(kind==="today"){const l=todaySessions();if(!l.length){toast("No workout saved today yet");return}shareText(l.length===1?sessionText(l[0]):reportText(l,"Today's Logged Workouts"),"Today's workout");return}
+  if(kind==="today"){const l=todaySessions().concat(todayCardio());if(!l.length){toast("No workout saved today yet");return}shareText(l.length===1?itemText(l[0],true):reportText(l,"Today's Logged Workouts"),"Today's workout");return}
   if(kind==="week"){const l=lastDays(7);if(!l.length){toast("No workouts in the last 7 days");return}shareText(reportText(l,"Training, last 7 days"));return}
-  if(kind==="all"){shareText(reportText(sessions,"Training log"));return}
+  if(kind==="all"){shareText(reportText(sessions.concat(cardios),"Training log"));return}
   if(kind==="csv"){shareText(csvOf(sessions),"Lift Log CSV")}
 }
 
@@ -543,14 +624,30 @@ function renderProg(){
       ${lineChart([{pts:est,color:"var(--gold)"},{pts,color:"var(--plate)"}])}
       ${best?`<p class="note">Best: <b style="color:var(--ink)">${best.w} lb × ${best.r}</b> on ${fmtDate(best.date)}. ${pts.length>1?`Top set ${delta>=0?"up":"down"} ${Math.abs(delta)} lb since ${fmtShort(isoOf(new Date(first.x)))}.`:""}</p>`:""}`;
   }
-  v.innerHTML=`<div class="tiles">
-      <div class="tile"><b>${thisWeek}/${target}</b><span>This week</span></div>
+  const wkStart=weekStart(new Date());const cw=cardios.filter(c=>parseISO(c.date)>=wkStart);const cMin=cw.reduce((a,c)=>a+(parseInt(c.min)||0),0);
+  v.innerHTML=`<div class="tiles two">
+      <div class="tile"><b>${thisWeek}/${target}</b><span>Workouts this week</span></div>
+      <div class="tile"><b>${cMin}<span style="font-size:14px;color:var(--muted)"> min</span></b><span>Cardio this week · ${cw.length}×</span></div>
       <div class="tile"><b>${streak}</b><span>Week streak</span></div>
       <div class="tile"><b>${prCount}</b><span>PRs, 30 days</span></div>
     </div>
     <div class="card stack"><h2>Workouts per week</h2>${barChart(wk.map(w=>({label:w.label,v:w.v})),target)}<p class="note">Green dashed line is your plan's ${target} sessions a week.</p></div>
-    <div class="card stack"><h2>Strength</h2>${exHtml}</div>`;
+    <div class="card stack"><h2>Strength</h2>${exHtml}</div>
+    ${wellnessHtml()}`;
   const sel=$("#prog-ex");if(sel)sel.onchange=()=>{progEx=sel.value;renderProg()};
+}
+
+function wellnessHtml(){
+  if(!wellness.length)return `<div class="card stack"><h2>Recovery &amp; sleep</h2><p class="note">Import your WHOOP physiological_cycles.csv from More to see recovery, HRV and sleep next to your training.</p></div>`;
+  const cut=new Date();cut.setDate(cut.getDate()-45);const w=wellness.filter(x=>parseISO(x.date)>=cut);const last7=wellness.slice(-7);
+  const avg=k=>{const v=last7.map(x=>x[k]).filter(x=>x!=null&&x>0);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
+  const pt=k=>w.filter(x=>x[k]!=null&&x[k]>0).map(x=>({x:parseISO(x.date).getTime(),y:k==="sleepMin"?Math.round(x[k]/6)/10:x[k]}));
+  const r=avg("recovery"),sl=avg("sleepMin"),hv=avg("hrv");
+  return `<div class="card stack"><h2>Recovery &amp; sleep</h2>
+    <div class="tiles"><div class="tile"><b>${r!=null?Math.round(r)+"%":"–"}</b><span>Recovery, 7-day avg</span></div><div class="tile"><b>${sl!=null?(sl/60).toFixed(1)+"h":"–"}</b><span>Sleep, 7-day avg</span></div><div class="tile"><b>${hv!=null?Math.round(hv):"–"}</b><span>HRV ms</span></div></div>
+    <p class="note">Recovery %</p>${lineChart([{pts:pt("recovery"),color:"var(--good)"}],{h:120})}
+    <p class="note">Hours asleep</p>${lineChart([{pts:pt("sleepMin"),color:"var(--plate)"}],{h:120})}
+    <p class="note">From WHOOP, last import ${esc(fmtDate(wellness[wellness.length-1].date))}. Re-import your export to update it.</p></div>`;
 }
 
 /* ---------- Body ---------- */
@@ -591,9 +688,23 @@ function renderPlanCard(){
     <details><summary class="note" style="cursor:pointer">See all days</summary><div style="margin-top:6px">${plan.days.map(d=>`<div class="plan-day"><b>${esc(d.name)} <span class="note">${d.weekday!=null?WD[d.weekday]:""}</span></b>${d.exercises.map(e=>`<span>${esc(e.name)} <span class="note">${esc(e.target||e.sets+" sets")}</span></span>`).join("")}</div>`).join("")}</div></details>
     <p class="note">To change it, send the new plan to Claude. Once you're signed in, it arrives here on the next sync.</p>`;
 }
-function renderMore(){renderAccount();renderPlanCard();
+function appVersion(){return changelog[0]?changelog[0].version:""}
+function renderChangelog(){
+  const c=$("#changelog-card");if(!changelog.length){c.hidden=true;return}c.hidden=false;
+  c.innerHTML=`<h2>What's new</h2><p class="note">You're on version ${esc(appVersion())}.</p>
+    <details><summary class="note" style="cursor:pointer">Full changelog</summary><div style="margin-top:8px">${changelog.map(v=>`<div class="cl-ver"><b style="font-family:var(--display);font-size:16px">${esc(v.version)} · ${esc(v.title||"")}</b> <span class="note">${esc(fmtShort(v.date))}</span><ul>${(v.items||[]).map(i=>`<li>${esc(i)}</li>`).join("")}</ul></div>`).join("")}</div></details>`;
+}
+function renderWhatsNew(){
+  const c=$("#whatsnew-card");const v=changelog[0];
+  if(!v||meta.seenVersion===v.version||(draft&&draft.editId)){c.hidden=true;return}
+  c.innerHTML=`<div class="ex-head"><span class="ex-name">New in ${esc(v.version)}</span><span class="pill rec">Update</span></div>
+    <ul class="note" style="margin:0;padding-left:18px">${(v.items||[]).map(i=>`<li>${esc(i)}</li>`).join("")}</ul>
+    <button class="btn ghost small" id="whatsnew-ok">Got it</button>`;
+  c.hidden=false;
+}
+function renderMore(){renderAccount();renderPlanCard();renderChangelog();
   $("#backup-note").textContent=user?"Your log is backed up to the cloud. A file backup is still handy before reinstalling.":"Your log lives only on this phone, and deleting the app deletes it. Sign in above, or share a backup now and then.";
-  $("#data-stats").textContent=`On this phone: ${sessions.length} workout${sessions.length===1?"":"s"}, ${checkins.length} check-in${checkins.length===1?"":"s"}.`}
+  $("#data-stats").textContent=`On this phone: ${sessions.length} workout${sessions.length===1?"":"s"}, ${cardios.length} cardio, ${wellness.length} recovery days, ${checkins.length} check-in${checkins.length===1?"":"s"}.${appVersion()?` App version ${appVersion()}.`:""}`}
 
 function parseCSV(text){const rows=[];let row=[],f="",q=false;
   for(let i=0;i<text.length;i++){const c=text[i];
@@ -615,7 +726,7 @@ function importCSV(text){
 }
 function importJSON(text){const data=JSON.parse(text);const recs=data&&data.records?data.records:data;
   if(!recs||typeof recs!=="object")throw new Error("This backup is empty or damaged.");
-  let added=0;Object.entries(recs).forEach(([id,d])=>{if(d&&(d.kind==="session"||d.kind==="body")&&!records[id]){records[id]={...d,updatedAt:d.updatedAt||Date.now()};dirty.add(id);added++}});return added}
+  let added=0;Object.entries(recs).forEach(([id,d])=>{if(d&&["session","body","cardio","food","wellness"].includes(d.kind)&&!records[id]){records[id]={...d,updatedAt:d.updatedAt||Date.now()};dirty.add(id);added++}});return added}
 async function importText(text){
   text=text.replace(/^﻿/,"").trim();if(!text){toast("Nothing to import");return}
   try{const added=text.startsWith("{")?importJSON(text):importCSV(text);
@@ -623,6 +734,79 @@ async function importText(text){
     toast(added?`Imported ${added} item${added===1?"":"s"}`:"Nothing new. You already have all of these")}
   catch(e){toast(e.message||"Couldn't read that file")}
 }
+/* ---------- WHOOP + Apple Health import ---------- */
+const STRENGTH=/weight|power|strength|functional|crossfit|bodybuild|traditionalstrength|core training/i;
+const TYPE_MAP={stairmaster:"StairMaster",stairclimbing:"StairMaster",stairs:"StairMaster",running:"Run",run:"Run",walking:"Walk",walk:"Walk",hiking:"Walk",cycling:"Bike",spin:"Bike",elliptical:"Elliptical",rowing:"Rower",treadmill:"Treadmill"};
+function niceType(raw){const k=String(raw||"").replace(/^HKWorkoutActivityType/,"");const m=TYPE_MAP[k.toLowerCase().replace(/[^a-z]/g,"")];return m||k.replace(/([a-z])([A-Z])/g,"$1 $2")||"Other"}
+function csvObjects(text){const rows=parseCSV(text);const h=(rows.shift()||[]).map(x=>x.trim());return {h,rows:rows.map(r=>Object.fromEntries(h.map((k,i)=>[k,(r[i]||"").trim()])))}}
+function addIfNew(id,doc){if(records[id]&&!records[id].deleted)return false;
+  if(doc.kind==="cardio"&&cardios.some(c=>!c.source&&c.date===doc.date&&c.type===doc.type))return false;records[id]={...doc,updatedAt:Date.now()};dirty.add(id);return true}
+function importWhoopWorkouts(text){
+  const {rows}=csvObjects(text);let added=0,skipped=0;
+  rows.forEach(r=>{const start=r["Workout start time"];if(!start)return;const name=r["Activity name"]||"Other";
+    if(STRENGTH.test(name)){skipped++;return}
+    const date=start.slice(0,10);const id="whoop-w-"+start.replace(/\D/g,"");
+    const doc={kind:"cardio",source:"WHOOP",date,ts:new Date(start.replace(" ","T")).getTime()||Date.now(),type:niceType(name),
+      min:String(Math.round(num(r["Duration (min)"]))||""),kcal:String(Math.round(num(r["Energy burned (cal)"]))||""),hr:r["Average HR (bpm)"]||"",km:"",steps:"",level:"",
+      notes:[r["Activity Strain"]&&`WHOOP strain ${r["Activity Strain"]}`,r["Max HR (bpm)"]&&`max HR ${r["Max HR (bpm)"]}`].filter(Boolean).join(", ")};
+    if(addIfNew(id,doc))added++});
+  return {added,skipped,what:"WHOOP workouts"};
+}
+function importWhoopCycles(text){
+  const {rows}=csvObjects(text);let added=0;
+  rows.forEach(r=>{if(!r["Recovery score %"]&&!r["Asleep duration (min)"])return;
+    const date=(r["Wake onset"]||r["Cycle start time"]||"").slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return;
+    const doc={kind:"wellness",source:"WHOOP",date,ts:parseISO(date).getTime(),recovery:num(r["Recovery score %"])||null,hrv:num(r["Heart rate variability (ms)"])||null,
+      rhr:num(r["Resting heart rate (bpm)"])||null,sleepMin:num(r["Asleep duration (min)"])||null,sleepPerf:num(r["Sleep performance %"])||null,strain:num(r["Day Strain"])||null};
+    const id="whoop-c-"+date;const cur=records[id];
+    if(!cur||cur.deleted||JSON.stringify({...cur,updatedAt:0})!==JSON.stringify({...doc,updatedAt:0})){records[id]={...doc,updatedAt:Date.now()};dirty.add(id);if(!cur||cur.deleted)added++}});
+  return {added,skipped:0,what:"days of recovery and sleep"};
+}
+async function importAppleHealth(file){
+  const prog=$("#import-progress");prog.hidden=false;let added=0,skipped=0,seen=0,buf="";
+  const attr=(tag,name)=>{const m=tag.match(new RegExp(name+'="([^"]*)"'));return m?m[1]:""};
+  const handle=block=>{seen++;const head=block.slice(0,block.indexOf(">")+1);
+    const type=attr(head,"workoutActivityType");if(STRENGTH.test(type)){skipped++;return}
+    const start=attr(head,"startDate");if(!start)return;const date=start.slice(0,10);
+    let min=num(attr(head,"duration"));const unit=attr(head,"durationUnit");if(unit==="s"||unit==="sec")min/=60;if(unit==="hr"||unit==="h")min*=60;
+    let kcal=num(attr(head,"totalEnergyBurned")),km=num(attr(head,"totalDistance"));const dUnit=attr(head,"totalDistanceUnit");
+    const stat=(id,key)=>{const m=block.match(new RegExp('<WorkoutStatistics[^>]*type="'+id+'"[^>]*>'));return m?num(attr(m[0],key)):0};
+    kcal=kcal||stat("HKQuantityTypeIdentifierActiveEnergyBurned","sum");km=km||stat("HKQuantityTypeIdentifierDistanceWalkingRunning","sum")||stat("HKQuantityTypeIdentifierDistanceCycling","sum");
+    if(dUnit==="mi")km*=1.609;const hr=stat("HKQuantityTypeIdentifierHeartRate","average");const fl=stat("HKQuantityTypeIdentifierFlightsClimbed","sum");
+    const id="ah-"+start.replace(/\D/g,"").slice(0,14);
+    const doc={kind:"cardio",source:"Apple Health",date,ts:new Date(start.replace(" ","T").replace(/ ([+-]\d{2})(\d{2})$/,"$1:$2")).getTime()||parseISO(date).getTime(),type:niceType(type),
+      min:min?String(Math.round(min)):"",kcal:kcal?String(Math.round(kcal)):"",km:km?String(Math.round(km*100)/100):"",hr:hr?String(Math.round(hr)):"",steps:fl?String(Math.round(fl)):"",level:"",notes:attr(head,"sourceName")?`From ${attr(head,"sourceName")}`:""};
+    if(addIfNew(id,doc))added++};
+  const CH=4*1024*1024;
+  for(let off=0;off<file.size;off+=CH){
+    buf+=await file.slice(off,off+CH).text();
+    let i;
+    while((i=buf.indexOf("<Workout "))!==-1){
+      const selfEnd=buf.indexOf("/>",i),open=buf.indexOf(">",i);if(open===-1)break;
+      if(selfEnd!==-1&&selfEnd<open){handle(buf.slice(i,selfEnd+2));buf=buf.slice(selfEnd+2);continue}
+      const close=buf.indexOf("</Workout>",i);if(close===-1){buf=buf.slice(i);break}
+      handle(buf.slice(i,close+10));buf=buf.slice(close+10);
+    }
+    if(buf.indexOf("<Workout ")===-1)buf=buf.slice(-200);
+    prog.textContent=`Reading Apple Health export… ${Math.min(100,Math.round((off+CH)/file.size*100))}% · ${seen} workouts found`;
+  }
+  prog.hidden=true;return {added,skipped,what:"Apple Health workouts"};
+}
+$("#import-health").addEventListener("change",async e=>{
+  const f=e.target.files&&e.target.files[0];e.target.value="";if(!f)return;
+  try{
+    const headBytes=await f.slice(0,4).text();if(headBytes.startsWith("PK")){toast("That's the zip. Tap it in Files to unzip, then pick export.xml or the CSV inside.",5000);return}
+    let res;
+    if(/\.xml$/i.test(f.name)||(await f.slice(0,400).text()).includes("<HealthData")){res=await importAppleHealth(f)}
+    else{const t=(await f.text()).replace(/^﻿/,"");const head=t.slice(0,600);
+      if(head.includes("Activity name")&&head.includes("Workout start time"))res=importWhoopWorkouts(t);
+      else if(head.includes("Recovery score")||head.includes("Asleep duration"))res=importWhoopCycles(t);
+      else if(head.toLowerCase().startsWith("date,workout,exercise")){await importText(t);return}
+      else{toast("Not a WHOOP export I recognise. Pick workouts.csv or physiological_cycles.csv.",4000);return}}
+    await saveRecords();applyRecords();renderLog();renderMore();afterChange();
+    toast(`Imported ${res.added} ${res.what}${res.skipped?` · skipped ${res.skipped} gym session${res.skipped===1?"":"s"}`:""}`,4000);
+  }catch(err){$("#import-progress").hidden=true;toast("Couldn't read that file: "+(err.message||err),4000)}
+});
 $("#import-file").addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const t=await f.text();e.target.value="";importText(t)});
 $("#restore").onclick=()=>importText($("#restore-box").value).then(()=>{$("#restore-box").value=""});
 $("#backup").onclick=()=>shareText(JSON.stringify({app:"liftlog",version:2,exported:new Date().toISOString(),plan,records}),"Lift Log backup");
@@ -709,6 +893,12 @@ document.addEventListener("click",e=>{
     t.setAttribute("aria-pressed",s.ok);saveDraft();return}
   if(t.dataset.add!==undefined){const ex=draft.ex[t.dataset.add];const prev=ex.sets[ex.sets.length-1];ex.sets.push({w:prev?prev.w:"",r:"",ok:false});saveDraft();renderLog();return}
   if(t.dataset.edit){e.preventDefault();startEdit(t.dataset.edit);return}
+  if(t.dataset.editc){e.preventDefault();startEditCardio(t.dataset.editc);return}
+  if(t.dataset.copyc){e.preventDefault();const c=cardios.find(x=>x.id===t.dataset.copyc);if(c)shareText(cardioText(c));return}
+  if(t.dataset.ctype){draft.cardio.type=t.dataset.ctype;saveDraft();renderLog();return}
+  if(t.dataset.rmex!==undefined){const i=+t.dataset.rmex;draft.ex.splice(i,1);saveDraft();renderLog();return}
+  if(t.id==="add-ex"){addExercise();return}
+  if(t.id==="whatsnew-ok"){meta.seenVersion=appVersion();store.set(K.meta,meta);$("#whatsnew-card").hidden=true;return}
   if(t.id==="finish-ok"){finishWorkout();return}
   if(t.id==="finish-cancel"){$("#finish-confirm").hidden=true;$("#log-actions").hidden=false;return}
   if(t.dataset.copy){e.preventDefault();const s=sessions.find(x=>x.id===t.dataset.copy);if(s)shareText(sessionText(s));return}
@@ -718,10 +908,18 @@ document.addEventListener("click",e=>{
   if(t.id==="sync-now"){sync();return}
   if(t.dataset.del){e.preventDefault();if(t.dataset.armed){removeRecord(t.dataset.del).then(()=>{if(!$("#view-body").hidden)renderBody()})}else{t.dataset.armed="1";t.textContent="Sure?";setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent=t.getAttribute("aria-label")?"✕":"Delete"}},3000)}return}
 });
-document.addEventListener("input",e=>{const el=e.target;if(el.id==="edit-date"&&el.value){draft.editDate=el.value;saveDraft();return}if(el.dataset.f){draft.ex[el.dataset.i].sets[el.dataset.j][el.dataset.f]=el.value.trim();saveDraft()}});
+document.addEventListener("keydown",e=>{if(e.target.id==="new-ex"&&e.key==="Enter"){e.preventDefault();addExercise()}});
+function addExercise(){const inp=$("#new-ex");const name=(inp&&inp.value||"").trim();if(!name){toast("Type an exercise name");return}
+  if(draft.ex.some(x=>x.name.toLowerCase()===name.toLowerCase())){toast("Already in this workout");return}
+  draft.ex.push({name,sets:Array.from({length:3},()=>({w:"",r:"",ok:false}))});saveDraft();renderLog();
+  const last=document.querySelectorAll("#exercises .ex");if(last.length)last[last.length-1].scrollIntoView({behavior:"smooth",block:"center"})}
+document.addEventListener("input",e=>{const el=e.target;if(el.id==="edit-date"&&el.value){draft.editDate=el.value;saveDraft();return}
+  if(el.id==="log-date"&&el.value){draft.date=el.value>todayISO()?todayISO():el.value;saveDraft();renderDateRow();return}
+  if(el.dataset.c){draft.cardio[el.dataset.c]=el.value.trim();saveDraft();return}if(el.dataset.f){draft.ex[el.dataset.i].sets[el.dataset.j][el.dataset.f]=el.value.trim();saveDraft()}});
 $("#clear-draft").onclick=()=>{if(draft&&draft.editId){endEdit();toast("Edit cancelled");return}draft=freshDraft(day);store.set(K.draft,draft);renderLog();toast("Workout reset")};
 function loggedEx(){return draft.ex.map(e=>({name:e.name,sets:e.sets.filter(s=>s.w||s.r).map(({w,r})=>({w,r}))})).filter(e=>e.sets.length)}
 $("#save-session").onclick=async()=>{
+  if(draft.day==="CARDIO"){await saveCardio();return}
   if(draft.editId){await saveEdit();return}
   const ex=loggedEx();
   if(!ex.length){toast("Log at least one set first");return}
@@ -730,7 +928,7 @@ $("#save-session").onclick=async()=>{
   const done=rows.reduce((a,r)=>a+Math.min(r.done,r.planned),0),planned=rows.reduce((a,r)=>a+r.planned,0);
   const missing=rows.filter(r=>r.done<r.planned);
   const c=$("#finish-confirm");
-  c.innerHTML=`<h2>Finish ${esc(pd?pd.name:"workout")}?</h2>
+  c.innerHTML=`<h2>Finish ${esc(pd?pd.name:"workout")}?</h2>${(draft.date||todayISO())!==todayISO()?`<p class="note">Saving it for <b style="color:var(--ink)">${esc(fmtDate(draft.date))}</b>.</p>`:""}
     <p class="note"><b style="color:var(--ink)">${done} of ${planned} sets</b> logged.</p>
     ${missing.length?`<p class="note">Not finished: ${missing.map(m=>`${esc(m.name)} (${m.done}/${m.planned})`).join(", ")}</p>`:`<p class="note">Every planned set is done. Nice work.</p>`}
     <div class="row"><button class="btn ghost" id="finish-cancel">Keep going</button><button class="btn primary" id="finish-ok">Finish</button></div>`;
@@ -738,7 +936,7 @@ $("#save-session").onclick=async()=>{
 };
 async function finishWorkout(){
   const ex=loggedEx();if(!ex.length){toast("Log at least one set first");return}
-  const pd=planDay(day);const name=pd.name;const today=todayISO();
+  const pd=planDay(day);const name=pd.name;const today=draft.date&&draft.date<=todayISO()?draft.date:todayISO();
   const existing=sessions.find(s=>s.date===today&&s.dayName===name);
   let id,doc;
   if(existing){
@@ -751,8 +949,25 @@ async function finishWorkout(){
   const prs=prsFor({...doc,id});
   draft=freshDraft(day);store.set(K.draft,draft);renderLog();window.scrollTo({top:0});
   $("#timer").hidden=true;clearInterval(restInt);
-  const base=existing?`Added to today's ${name}`:"Workout saved";
+  const when=today===todayISO()?"today's":fmtDate(today)+"'s";
+  const base=existing?`Added to ${when} ${name}`:today===todayISO()?"Workout saved":`Saved for ${fmtDate(today)}`;
   toast(prs.length?`${base}. New PR: ${prs.map(p=>`${p.name} ${p.w} lb`).join(", ")}`:base,prs.length?4000:2400);
+}
+async function saveCardio(){
+  const c=draft.cardio;
+  if(!c.min&&!c.km&&!c.kcal&&!c.steps){toast("Add minutes, distance, steps or calories");return}
+  const date=draft.editId?(draft.editDate||todayISO()):(draft.date&&draft.date<=todayISO()?draft.date:todayISO());
+  if(draft.editId){const r=records[draft.editId];await putRecord(draft.editId,{...r,...c,date});await endEdit();toast("Cardio updated");return}
+  const ts=Date.now();await putRecord("c"+ts,{kind:"cardio",date,ts,...c});
+  const tk=todayKey();draft=tk&&date===todayISO()?freshDraft(tk):freshDraft("CARDIO");if(draft.day!=="CARDIO")day=draft.day;
+  await store.set(K.draft,draft);renderLog();window.scrollTo({top:0});
+  toast(date===todayISO()?`Cardio saved: ${cardioSummary(c)}`:`Cardio saved for ${fmtDate(date)}`);
+}
+async function startEditCardio(id){
+  const r=records[id];if(!r||r.kind!=="cardio"||r.deleted)return;
+  if(draft&&draft.touched&&!draft.editId)await store.set(K.backup,draft);
+  draft={day:"CARDIO",touched:true,editId:id,editDate:r.date,editName:"Cardio",ex:[],cardio:{type:r.type||"Other",min:r.min||"",km:r.km||"",kcal:r.kcal||"",hr:r.hr||"",steps:r.steps||"",level:r.level||"",notes:r.notes||""}};day="CARDIO";
+  await store.set(K.draft,draft);showView("log");renderLog();
 }
 async function startEdit(id){
   const r=records[id];if(!r||r.kind!=="session"||r.deleted)return;
@@ -767,7 +982,7 @@ async function startEdit(id){
 }
 async function endEdit(){
   const b=await store.get(K.backup,null);await store.set(K.backup,null);
-  const tk=todayKey();draft=b&&planDay(b.day)?b:(tk?freshDraft(tk):null);day=draft?draft.day:null;
+  const tk=todayKey();draft=b&&planDay(b.day)?b:(tk?freshDraft(tk):null);if(draft&&draft.editId)draft=tk?freshDraft(tk):null;day=draft?draft.day:null;
   await store.set(K.draft,draft);renderLog();window.scrollTo({top:0});
 }
 async function saveEdit(){
@@ -798,6 +1013,8 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
   const tk=todayKey();
   if(!draft||(!draft.touched&&draft.day!==tk))draft=tk?freshDraft(tk):null;
   day=draft?draft.day:null;
+  try{const r=await fetch("changelog.json",{cache:"no-store"});changelog=await r.json()}catch(e){changelog=[]}
+  if(!meta.seenVersion&&!Object.keys(records).length&&changelog[0]){meta.seenVersion=changelog[0].version;store.set(K.meta,meta)}
   renderLog();pushWidget();
   if(CFG.supabaseUrl&&window.supabase){
     try{

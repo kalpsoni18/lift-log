@@ -13,6 +13,18 @@ import subprocess
 import sys
 
 ipa, version, build, repo = sys.argv[1:5]
+
+
+def changelog_text(ver):
+    try:
+        with open("www/changelog.json") as f:
+            log = json.load(f)
+        entry = next((v for v in log if v["version"] == ver), log[0])
+        return f"{entry.get('title', '')}\n" + "\n".join(f"• {i}" for i in entry.get("items", []))
+    except Exception:
+        return "Workout log, nutrition, progress charts and Claude plan sync."
+
+
 owner, name = repo.split("/")
 app_dir = "Payload/App.app"
 raw = f"https://raw.githubusercontent.com/{repo}/main"
@@ -42,8 +54,8 @@ entry = {
     "version": version,
     "buildVersion": str(build),
     "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-    "localizedDescription": "Workout log, progress charts and Claude plan sync."
-    + (" Includes the home-screen widget." if widget else " This build has no home-screen widget."),
+    "localizedDescription": changelog_text(version)
+    + ("" if widget else "\nThis build has no home-screen widget."),
     "downloadURL": f"https://github.com/{repo}/releases/download/v{version}/LiftLog.ipa",
     "size": os.path.getsize(ipa),
     "minOSVersion": info.get("MinimumOSVersion", "14.0"),

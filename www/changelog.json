@@ -1,0 +1,71 @@
+[
+  {
+    "version": "1.0.9",
+    "date": "2026-12-03",
+    "title": "Trainer sessions, cardio, WHOOP & Apple Health",
+    "items": [
+      "Log a Trainer session: add any exercises your trainer gives you, with sets, reps and weights",
+      "Log Cardio: StairMaster, treadmill, run, bike and more, with minutes, distance, calories and heart rate",
+      "Import WHOOP workouts and Apple Health workouts as cardio (gym sessions are skipped)",
+      "Import WHOOP recovery, HRV and sleep. A new Recovery & sleep card in Progress",
+      "Pick the date when logging, so you can add yesterday's session",
+      "Add an extra exercise to any workout",
+      "Cardio shows up in History, Today and Progress (minutes this week)",
+      "This What's new screen, plus the full changelog under More"
+    ]
+  },
+  {
+    "version": "1.0.8",
+    "date": "2026-12-02",
+    "title": "Food tab",
+    "items": [
+      "Your trainer's nutrition plan built around your tiffin, with the day's tiffin dishes",
+      "Tick meals as you eat them and watch protein and calories add up",
+      "Supplement checklist with timing, and a water tracker",
+      "Pre-gym meal shows only on training days. Weekends switch to home meals"
+    ]
+  },
+  {
+    "version": "1.0.7",
+    "date": "2026-12-01",
+    "title": "Finish confirmation and editing",
+    "items": [
+      "Finish now asks first and lists the exercises you haven't finished",
+      "Finishing the same workout twice in a day adds to it instead of splitting it",
+      "Edit any past workout: weights, reps, missed sets or the date",
+      "Today card: Add sets / edit"
+    ]
+  },
+  {
+    "version": "1.0.6",
+    "date": "2026-12-01",
+    "title": "Recommendations for size",
+    "items": [
+      "Recommended weight and reps on every exercise, inside your trainer's rep range",
+      "Set boxes pre-filled with the recommendation",
+      "Rest timer matches the rep range: 2 min, 90 s or 60 s",
+      "Training for size tips"
+    ]
+  },
+  {
+    "version": "1.0.5",
+    "date": "2026-12-01",
+    "title": "AltStore source",
+    "items": [
+      "Install and update from the Lift Log source in AltStore"
+    ]
+  },
+  {
+    "version": "1.0.4",
+    "date": "2026-12-01",
+    "title": "First iPhone version",
+    "items": [
+      "Log, History, Progress, Body and More tabs, built on your trainer's 5-day split",
+      "Sync with your account, so Claude can read your log and send plan updates",
+      "Home-screen widget: today's workout and this week's sessions",
+      "Send workouts to your trainer on WhatsApp",
+      "Import history from the Claude Lift Log, plus backup and restore",
+      "Rest timer, PR alerts, strength charts and body check-ins"
+    ]
+  }
+]
