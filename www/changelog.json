@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.0.11",
+    "date": "2026-12-03",
+    "title": "No more zooming",
+    "items": [
+      "Double-tap and pinch no longer zoom the app",
+      "Text boxes no longer zoom in when you tap them"
+    ]
+  },
+  {
     "version": "1.0.10",
     "date": "2026-12-03",
     "title": "Exercise picker and widget cardio",

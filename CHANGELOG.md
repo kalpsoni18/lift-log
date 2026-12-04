@@ -2,6 +2,11 @@
 
 Shown in the app under **More → What's new**. The newest entry sets the version CI builds.
 
+## 1.0.11 · No more zooming (2026-12-03)
+
+- Double-tap and pinch no longer zoom the app
+- Text boxes no longer zoom in when you tap them
+
 ## 1.0.10 · Exercise picker and widget cardio (2026-12-03)
 
 - Trainer session: start from any plan day, or tap exercises from a list instead of typing them
