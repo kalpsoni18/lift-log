@@ -19,6 +19,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.0.10",
+          "buildVersion": "10",
+          "date": "2026-12-04T02:32:07Z",
+          "localizedDescription": "Exercise picker and widget cardio\n• Trainer session: start from any plan day, or tap exercises from a list instead of typing them\n• Tap an exercise again to take it out, or ✕ to remove one you didn't do\n• History, 'last time' numbers and the widget now follow the workout's date, so backdated sessions land in the right place\n• Widget shows 'Cardio done' and your cardio minutes this week",
+          "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v1.0.10/LiftLog.ipa",
+          "size": 3391391,
+          "minOSVersion": "14.0"
+        },
+        {
           "version": "1.0.9",
           "buildVersion": "9",
           "date": "2026-12-04T02:28:28Z",
@@ -52,15 +61,6 @@
           "localizedDescription": "Workout log, progress charts and Claude plan sync. Includes the home-screen widget.",
           "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v1.0.6/LiftLog.ipa",
           "size": 3375689,
-          "minOSVersion": "14.0"
-        },
-        {
-          "version": "1.0.5",
-          "buildVersion": "5",
-          "date": "2026-12-01T20:48:22Z",
-          "localizedDescription": "Workout log, progress charts and Claude plan sync. Includes the home-screen widget.",
-          "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v1.0.5/LiftLog.ipa",
-          "size": 3374533,
           "minOSVersion": "14.0"
         }
       ],
