@@ -19,6 +19,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.0.11",
+          "buildVersion": "11",
+          "date": "2026-12-04T02:43:00Z",
+          "localizedDescription": "No more zooming\n• Double-tap and pinch no longer zoom the app\n• Text boxes no longer zoom in when you tap them",
+          "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v1.0.11/LiftLog.ipa",
+          "size": 3391655,
+          "minOSVersion": "14.0"
+        },
+        {
           "version": "1.0.10",
           "buildVersion": "10",
           "date": "2026-12-04T02:32:07Z",
@@ -52,15 +61,6 @@
           "localizedDescription": "Workout log, progress charts and Claude plan sync. Includes the home-screen widget.",
           "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v1.0.7/LiftLog.ipa",
           "size": 3376996,
-          "minOSVersion": "14.0"
-        },
-        {
-          "version": "1.0.6",
-          "buildVersion": "6",
-          "date": "2026-12-01T21:04:00Z",
-          "localizedDescription": "Workout log, progress charts and Claude plan sync. Includes the home-screen widget.",
-          "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v1.0.6/LiftLog.ipa",
-          "size": 3375689,
           "minOSVersion": "14.0"
         }
       ],
