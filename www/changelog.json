@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.0.10",
+    "date": "2026-12-03",
+    "title": "Exercise picker and widget cardio",
+    "items": [
+      "Trainer session: start from any plan day, or tap exercises from a list instead of typing them",
+      "Tap an exercise again to take it out, or ✕ to remove one you didn't do",
+      "History, 'last time' numbers and the widget now follow the workout's date, so backdated sessions land in the right place",
+      "Widget shows 'Cardio done' and your cardio minutes this week"
+    ]
+  },
+  {
     "version": "1.0.9",
     "date": "2026-12-03",
     "title": "Trainer sessions, cardio, WHOOP & Apple Health",

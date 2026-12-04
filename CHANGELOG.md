@@ -2,6 +2,13 @@
 
 Shown in the app under **More → What's new**. The newest entry sets the version CI builds.
 
+## 1.0.10 · Exercise picker and widget cardio (2026-12-03)
+
+- Trainer session: start from any plan day, or tap exercises from a list instead of typing them
+- Tap an exercise again to take it out, or ✕ to remove one you didn't do
+- History, 'last time' numbers and the widget now follow the workout's date, so backdated sessions land in the right place
+- Widget shows 'Cardio done' and your cardio minutes this week
+
 ## 1.0.9 · Trainer sessions, cardio, WHOOP & Apple Health (2026-12-03)
 
 - Log a Trainer session: add any exercises your trainer gives you, with sets, reps and weights

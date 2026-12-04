@@ -11,6 +11,8 @@ struct LLData: Decodable {
     let schedule: [String: String]
     let sessions: [Sess]
     let last: Last?
+    let cardioWeekMin: Int?
+    let cardioDates: [String]?
 }
 
 enum LLStore {
@@ -29,6 +31,8 @@ enum LLStore {
 struct Summary {
     let todayName: String?
     let doneToday: Bool
+    let cardioToday: Bool
+    let cardioWeekMin: Int
     let weekCount: Int
     let weekTarget: Int
     let last: LLData.Last?
@@ -56,6 +60,8 @@ struct Summary {
         todayName = data?.schedule[String(weekday)]
         let sessions = data?.sessions ?? []
         doneToday = sessions.contains { $0.date == today }
+        cardioToday = (data?.cardioDates ?? []).contains(today)
+        cardioWeekMin = data?.cardioWeekMin ?? 0
         let start = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? now
         let startISO = Summary.iso(start)
         weekCount = Set(sessions.filter { $0.date >= startISO && $0.date <= today }.map { $0.date + $0.name }).count
@@ -120,6 +126,9 @@ struct TodayBlock: View {
             if s.doneToday {
                 Label("Done", systemImage: "checkmark.circle.fill")
                     .font(.system(size: 12, weight: .bold)).foregroundColor(llGreen)
+            } else if s.cardioToday {
+                Label("Cardio done", systemImage: "heart.circle.fill")
+                    .font(.system(size: 12, weight: .bold)).foregroundColor(llGreen)
             }
             Spacer(minLength: 2)
             Text("\(s.weekCount)/\(s.weekTarget) this week").font(.system(size: 12, weight: .semibold))
@@ -145,6 +154,9 @@ struct LiftLogWidgetView: View {
                             Spacer(minLength: 2)
                             Text("\(l.exercises) exercises").font(.system(size: 12, weight: .semibold))
                             Text("\(Summary.grouped(l.volume)) lb volume").font(.system(size: 12)).foregroundColor(.secondary)
+                            if s.cardioWeekMin > 0 {
+                                Text("Cardio: \(s.cardioWeekMin) min this week").font(.system(size: 12, weight: .semibold)).foregroundColor(llGreen)
+                            }
                         } else {
                             Text("Nothing logged yet").font(.system(size: 13)).foregroundColor(.secondary)
                             Spacer()

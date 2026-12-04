@@ -314,7 +314,7 @@ function validPlan(p){return p&&Array.isArray(p.days)&&p.days.length&&p.days.eve
 /* ---------- Records ---------- */
 function applyRecords(){
   const recs=Object.entries(records).map(([id,d])=>({id,...d})).filter(r=>!r.deleted);
-  sessions=recs.filter(r=>r.kind==="session").sort((a,b)=>b.ts-a.ts);
+  sessions=recs.filter(r=>r.kind==="session").sort((a,b)=>(b.date+String(b.ts)).localeCompare(a.date+String(a.ts)));
   checkins=recs.filter(r=>r.kind==="body").sort((a,b)=>b.ts-a.ts);
   foods={};recs.filter(r=>r.kind==="food").forEach(r=>{foods[r.date]=r});
   wellness=recs.filter(r=>r.kind==="wellness").sort((a,b)=>a.date.localeCompare(b.date));
@@ -337,7 +337,7 @@ function volOf(s){return Math.round(s.ex.reduce((a,e)=>a+e.sets.reduce((b,x)=>b+
 function e1rm(w,r){r=parseInt(r)||0;w=num(w);if(!w||!r)return 0;return r===1?w:w*(1+r/30)}
 function bestOf(e){let top=0,est=0,topSet=null;e.sets.forEach(x=>{const w=num(x.w),r=parseInt(x.r)||0;if(r>0&&w>top){top=w;topSet=x}const v=e1rm(w,r);if(v>est)est=v});return {top,est,topSet}}
 function prsFor(s){
-  const older=sessions.filter(o=>o.ts<s.ts);const out=[];
+  const key=x=>x.date+String(x.ts);const older=sessions.filter(o=>o.id!==s.id&&key(o)<key(s));const out=[];
   s.ex.forEach(e=>{const b=bestOf(e);if(!b.top)return;let prev=0;older.forEach(o=>o.ex.forEach(oe=>{if(oe.name===e.name)prev=Math.max(prev,bestOf(oe).top)}));
     if(prev>0&&b.top>prev)out.push({name:e.name,w:b.top,prev})});
   return out;
@@ -445,8 +445,20 @@ function renderLog(){
         <button class="done" data-i="${i}" data-j="${j}" data-rest="${restFor(pe&&pe.target)}" aria-pressed="${s.ok}" aria-label="Mark set ${j+1} done">✓</button></div>`).join("")}</div>
       <div class="row"><button class="btn ghost small" data-add="${i}">+ Set</button></div></div>`;
   }).join("");
+  const inDraft=new Set(draft.ex.map(e=>e.name.toLowerCase()));
+  const chip=n=>`<button class="chip" data-pick="${esc(n)}" aria-pressed="${inDraft.has(n.toLowerCase())}">${esc(n)}</button>`;
+  const planNames=new Set(plan.days.flatMap(d=>d.exercises.map(e=>e.name)));
+  const other=[...new Set(sessions.flatMap(x=>x.ex.map(e=>e.name)))].filter(n=>!planNames.has(n)).sort();
+  const isPT=draft.day==="PT";
   $("#exercises").insertAdjacentHTML("beforeend",`<div class="card stack">
-    <span class="note">${draft.day==="PT"?(draft.ex.length?"Add another exercise from your trainer:":"Add the exercises your trainer gives you, one at a time:"):"Add an extra exercise:"}</span>
+    <h2>${isPT?(draft.ex.length?"Add more exercises":"What did you do with your trainer?"):"Add an exercise"}</h2>
+    ${isPT?`<span class="note">Start from a plan day (you can remove anything you didn't do):</span>
+    <div class="chips">${plan.days.map(d=>`<button class="chip" data-fromday="${esc(d.key)}">${esc(d.name)}</button>`).join("")}</div>`:""}
+    <details ${isPT&&!draft.ex.length?"open":""}><summary class="note" style="cursor:pointer">Pick exercises from the list</summary>
+      <div class="stack" style="margin-top:8px">${plan.days.map(d=>`<div><span class="note">${esc(d.name)}</span><div class="chips" style="margin-top:4px">${d.exercises.map(e=>chip(e.name)).join("")}</div></div>`).join("")}
+      ${other.length?`<div><span class="note">Others you've logged</span><div class="chips" style="margin-top:4px">${other.map(chip).join("")}</div></div>`:""}</div>
+    </details>
+    <span class="note">Not in the list? Type it:</span>
     <div class="add-ex"><input id="new-ex" list="ex-names" placeholder="Exercise name" autocapitalize="sentences"><button class="btn primary small" id="add-ex" style="flex:none">Add</button></div>
   </div>`);
   $("#ex-names").innerHTML=[...new Set(plan.days.flatMap(d=>d.exercises.map(e=>e.name)).concat(sessions.flatMap(x=>x.ex.map(e=>e.name))))].sort().map(n=>`<option value="${esc(n)}"></option>`).join("");
@@ -870,7 +882,9 @@ function pushWidget(){
   const l=sessions[0];
   const data={v:1,updated:new Date().toISOString(),planName:plan.name||"",weekTarget:plan.days.length,schedule,
     sessions:sessions.slice(0,30).map(s=>({date:s.date,name:s.dayName})),dates,
-    last:l?{name:l.dayName,date:l.date,volume:volOf(l),exercises:l.ex.length}:null};
+    last:l?{name:l.dayName,date:l.date,volume:volOf(l),exercises:l.ex.length}:null,
+    cardioWeekMin:cardios.filter(c=>parseISO(c.date)>=weekStart(new Date())).reduce((a,c)=>a+(parseInt(c.min)||0),0),
+    cardioDates:[...new Set(cardios.map(c=>c.date))].slice(0,14)};
   WidgetBridge.update({json:JSON.stringify(data)}).catch(()=>{});
 }
 
@@ -898,6 +912,12 @@ document.addEventListener("click",e=>{
   if(t.dataset.ctype){draft.cardio.type=t.dataset.ctype;saveDraft();renderLog();return}
   if(t.dataset.rmex!==undefined){const i=+t.dataset.rmex;draft.ex.splice(i,1);saveDraft();renderLog();return}
   if(t.id==="add-ex"){addExercise();return}
+  if(t.dataset.pick){const n=t.dataset.pick;const i=draft.ex.findIndex(e=>e.name.toLowerCase()===n.toLowerCase());
+    if(i>=0){if(draft.ex[i].sets.some(x=>x.w||x.r)){toast("Already has sets logged. Use ✕ on the exercise to remove it");return}draft.ex.splice(i,1)}
+    else{const pe=plan.days.flatMap(d=>d.exercises).find(e=>e.name===n);draft.ex.push({name:n,sets:Array.from({length:Math.max(1,(pe&&pe.sets)|0||3)},()=>({w:"",r:"",ok:false}))})}
+    const y=window.scrollY;saveDraft();renderLog();const det=document.querySelector("#exercises details");if(det)det.open=true;window.scrollTo({top:y});return}
+  if(t.dataset.fromday){const d=planDay(t.dataset.fromday);let n=0;d.exercises.forEach(e=>{if(!draft.ex.some(x=>x.name===e.name)){draft.ex.push({name:e.name,sets:Array.from({length:Math.max(1,e.sets|0)},()=>({w:"",r:"",ok:false}))});n++}});
+    saveDraft();renderLog();toast(n?`Added ${n} exercises from ${d.name}`:"Those are already in");return}
   if(t.id==="whatsnew-ok"){meta.seenVersion=appVersion();store.set(K.meta,meta);$("#whatsnew-card").hidden=true;return}
   if(t.id==="finish-ok"){finishWorkout();return}
   if(t.id==="finish-cancel"){$("#finish-confirm").hidden=true;$("#log-actions").hidden=false;return}
