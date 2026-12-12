@@ -23,3 +23,16 @@ it('streak: rest days do not break it, unlogged today does not end it', () => {
   expect(streak(all, [], '2026-12-11').current).toBe(2); // Wed not a rest day: breaks it
   expect(streak([], [0], '2026-12-11')).toEqual({ current: 0, best: 0 });
 });
+
+import { prsFor, prCount } from './records';
+const sx = (date: string, ts: number, ex: any[]): any => ({ id: 's' + ts, kind: 'session', date, data: { ts, ex }, deleted: false, client_updated_at: 1, dirty: false });
+it('PR: heavier than all earlier sessions, first time is not a PR, empty reps ignored', () => {
+  const a = sx('2026-12-01', 1, [{ name: 'Row', sets: [{ w: '100', r: '10' }] }]);
+  const b = sx('2026-12-05', 2, [{ name: 'Row', sets: [{ w: '110', r: '8' }, { w: '200', r: '' }] }, { name: 'New', sets: [{ w: '50', r: '10' }] }]);
+  const c = sx('2026-12-09', 3, [{ name: 'Row', sets: [{ w: '105', r: '12' }] }]);
+  const all = [a, b, c];
+  expect(prsFor(all, a)).toEqual([]);
+  expect(prsFor(all, b)).toEqual([{ name: 'Row', w: 110, prev: 100 }]);
+  expect(prsFor(all, c)).toEqual([]);
+  expect(prCount(all, '2026-12-10', 30)).toBe(1);
+});

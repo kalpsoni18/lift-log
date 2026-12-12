@@ -19,6 +19,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.3.0",
+          "buildVersion": "4",
+          "date": "2026-12-12T03:00:00Z",
+          "localizedDescription": "Home-screen widget (small and medium), PR badges in History and on finish, day streak in the header, Today card and Insights.",
+          "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v2-1.3.0/LiftLogv2.ipa",
+          "size": 10547734,
+          "minOSVersion": "16.4"
+        },
+        {
           "version": "1.2.0",
           "buildVersion": "3",
           "date": "2026-12-12T02:45:00Z",
@@ -47,7 +56,9 @@
         }
       ],
       "appPermissions": {
-        "entitlements": [],
+        "entitlements": [
+          "com.apple.security.application-groups"
+        ],
         "privacy": {
           "NSFaceIDUsageDescription": "Allow LiftLogv2 to access your Face ID biometric data."
         }

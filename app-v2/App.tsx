@@ -20,9 +20,10 @@ import Food from './src/screens/Food';
 import Cardio from './src/screens/Cardio';
 import Body from './src/screens/Body';
 import Insights from './src/screens/Insights';
+import { pushWidget, widgetPayload } from './src/widget';
 import Welcome from './src/screens/Welcome';
 import { OAUTH, SSO } from './src/config';
-import { ExLog, finishSession, lastSets, markClean, mergePulled, Rec, Session, shareText, streak } from './src/records';
+import { ExLog, finishSession, lastSets, markClean, mergePulled, prsFor, Rec, Session, shareText, streak } from './src/records';
 
 const iso = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 
@@ -161,6 +162,9 @@ function Main() {
   useEffect(() => { if (rest <= 0) return; const t = setTimeout(() => setRest(rest - 1), 1000); return () => clearTimeout(t); }, [rest]);
 
   const streakNow = streak(recs, plan.restDays ?? [0], today);
+  const [banner, setBanner] = useState('');
+  useEffect(() => { if (!banner) return; const t = setTimeout(() => setBanner(''), 6000); return () => clearTimeout(t); }, [banner]);
+  useEffect(() => { if (ready) pushWidget(widgetPayload(recs, plan, today)).catch(() => {}); }, [recs, plan, today, ready]);
   const rows = (ei: number): SetRow[] =>
     draft[dayKey]?.[ei] ?? Array.from({ length: day.exercises[ei].sets }, () => ({ w: '', r: '' }));
   const setRows = (ei: number, r: SetRow[]) =>
@@ -175,6 +179,10 @@ function Main() {
     const s = session();
     const empty = s.ex.filter((x) => !x.sets.some((t) => t.w && t.r)).map((x) => x.name);
     confirmDialog('Finish workout?', empty.length ? 'Unfinished:\n' + empty.join('\n') : 'All exercises logged.', () => {
+      const next = finishSession(recsRef.current, s);
+      const saved = next.find((r) => r.kind === 'session' && !r.deleted && r.data.date === s.date && r.data.day === s.day);
+      const prs = saved ? prsFor(next, saved) : [];
+      if (prs.length) setBanner('New PR: ' + prs.map((p) => `${p.name} ${p.w} lb`).join(', '));
       setRecs((cur) => finishSession(cur, s));
       setDraft({ ...draft, [dayKey]: [] });
     }, 'Finish');
@@ -231,8 +239,13 @@ function Main() {
       <StatusBar style={dark ? 'light' : 'dark'} />
       <View style={[st.row, { justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 6 }]}>
         <Text style={st.title}>Lift Log</Text>
-        <Text style={st.sub}>{msg.startsWith('Sync failed') ? '● offline' : msg.startsWith('Synced') ? '● synced' : '○ on this phone'}</Text>
+        <Text style={st.sub}>🔥 {streakNow.current}   {msg.startsWith('Sync failed') ? '● offline' : msg.startsWith('Synced') ? '● synced' : '○ on this phone'}</Text>
       </View>
+      {!!banner && (
+        <Pressable onPress={() => setBanner('')} style={[st.card, { marginHorizontal: 14, marginTop: 8, borderColor: c.gold, borderWidth: 2 }]}>
+          <Text style={{ fontWeight: '700' }}>🏆 {banner}</Text>
+        </Pressable>
+      )}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {tab === 'food' ? <Food plan={plan} recs={recs} setRecs={setRecs} today={today} />
         : tab === 'cardio' ? <Cardio recs={recs} setRecs={setRecs} today={today} />
@@ -312,6 +325,7 @@ function Main() {
           {[...recs].filter((r) => r.kind === 'session' && !r.deleted).sort((a, b) => b.date.localeCompare(a.date)).map((r) => (
             <View key={r.id} style={st.card}>
               <Text style={st.h}>{r.data.dayName} · {r.date}</Text>
+              {prsFor(recs, r).map((p) => <Text key={p.name} style={{ color: c.gold, fontWeight: '700' }}>🏆 PR {p.name} {p.w} lb <Text style={st.sub}>(was {p.prev})</Text></Text>)}
               <Text>{r.data.ex.reduce((n: number, x: ExLog) => n + x.sets.reduce((v, s) => v + +s.w * +s.r, 0), 0)} lb volume</Text>
               <Pressable style={st.btnS} onPress={() => Share.share({ message: shareText(r.data) })}><Text style={st.link}>Send to trainer</Text></Pressable>
             </View>

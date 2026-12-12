@@ -1,7 +1,7 @@
 import { ScrollView, View } from 'react-native';
 import { readiness, sessionsIn, sleepRecovery, strengthTrends } from '../insights';
 import { Plan } from '../plan';
-import { Rec } from '../records';
+import { prCount, Rec, streak } from '../records';
 import { Text, useTheme } from '../theme';
 
 const pct = (n: number) => `${n > 0 ? '+' : ''}${Math.round(n)}%`;
@@ -26,6 +26,8 @@ export default function Insights({ plan, recs, today }: { plan: Plan; recs: Rec[
   const stalled = trends.filter((t) => t.stalled);
   const sleep = sleepRecovery(recs);
   const n14 = sessionsIn(recs, today, 14);
+  const prs30 = prCount(recs, today, 30);
+  const stk = streak(recs, plan.restDays ?? [0], today);
   const week = sessionsIn(recs, today, 7);
   const tone = (l?: string) => (l === 'push' ? c.good : l === 'back off' ? c.warn : c.gold);
 
@@ -43,7 +45,8 @@ export default function Insights({ plan, recs, today }: { plan: Plan; recs: Rec[
       <View style={st.card}>
         <Text style={st.h}>Consistency</Text>
         <Text>{n14} sessions in 14 days · {week} of {plan.weekTarget} this week</Text>
-        <Text style={st.sub}>Counts logged workouts only.</Text>
+        <Text>🔥 {stk.current} day streak (best {stk.best}) · 🏆 {prs30} PRs in 30 days</Text>
+        <Text style={st.sub}>Streak counts any workout or cardio; plan rest days don't break it.</Text>
       </View>
 
       <View style={st.card}>

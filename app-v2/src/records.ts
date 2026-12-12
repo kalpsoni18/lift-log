@@ -83,3 +83,26 @@ export function streak(all: Rec[], restWeekdays: number[], today: string): { cur
   for (const d of days) best = Math.max(best, run(d));
   return { current, best };
 }
+
+const topWeight = (ex: ExLog) => Math.max(0, ...ex.sets.map((s) => (parseInt(s.r, 10) > 0 ? parseFloat(s.w) || 0 : 0)));
+
+export type PR = { name: string; w: number; prev: number };
+
+/** v1 rule: a PR is a heaviest set that beats every earlier session's heaviest set for that exercise. First time doesn't count. */
+export function prsFor(all: Rec[], s: Rec): PR[] {
+  const key = (r: Rec) => r.date + String(r.data.ts ?? 0);
+  const older = all.filter((o) => o.kind === 'session' && !o.deleted && o.id !== s.id && key(o) < key(s));
+  const out: PR[] = [];
+  for (const e of s.data.ex as ExLog[]) {
+    const w = topWeight(e);
+    if (!w) continue;
+    let prev = 0;
+    for (const o of older) for (const oe of o.data.ex as ExLog[]) if (oe.name === e.name) prev = Math.max(prev, topWeight(oe));
+    if (prev > 0 && w > prev) out.push({ name: e.name, w, prev });
+  }
+  return out;
+}
+
+/** PR count over sessions dated within the last `days` days. */
+export const prCount = (all: Rec[], today: string, days: number) =>
+  all.filter((r) => r.kind === 'session' && !r.deleted && r.date > addDay(today, -days) && r.date <= today).reduce((n, r) => n + prsFor(all, r).length, 0);
