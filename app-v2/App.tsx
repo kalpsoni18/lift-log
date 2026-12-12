@@ -23,9 +23,11 @@ import Insights from './src/screens/Insights';
 import { pushWidget, widgetPayload } from './src/widget';
 import Trainer from './src/screens/Trainer';
 import { callFn, trainerApi } from './src/api';
+import { connectHealth, healthSupported, readWorkouts } from './src/health';
+import { planImport } from './src/healthMap';
 import Welcome from './src/screens/Welcome';
 import { OAUTH, SSO } from './src/config';
-import { ExLog, finishSession, lastSets, markClean, mergePulled, prsFor, Rec, Session, shareText, streak } from './src/records';
+import { ExLog, finishSession, lastSets, markClean, mergePulled, prsFor, Rec, Session, shareText, streak, upsertRecord } from './src/records';
 
 const iso = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 
@@ -172,6 +174,28 @@ function Main() {
 
   const streakNow = streak(recs, plan.restDays ?? [0], today);
   const [banner, setBanner] = useState('');
+  const [health, setHealth, healthLoaded] = useStored<boolean>('health', false);
+  const [healthMsg, setHealthMsg] = useState('');
+  // Imports Apple Health workouts as cardio. Strength workouts and duplicates of WHOOP/manual entries are skipped.
+  const importHealth = async (days: number) => {
+    const ws = await readWorkouts(Date.now() - days * 864e5);
+    const p = planImport(recsRef.current, ws);
+    if (p.add.length) setRecs((cur) => p.add.reduce((acc, a) => upsertRecord(acc, a.id, 'cardio', a.date, a.data), cur));
+    return `Imported ${p.add.length} workout${p.add.length === 1 ? '' : 's'}. Skipped ${p.skippedDup} duplicates and ${p.skippedStrength} strength.`;
+  };
+  const connectAppleHealth = async () => {
+    setHealthMsg('');
+    try {
+      await connectHealth();
+      setHealth(true);
+      setHealthMsg(await importHealth(90));
+    } catch (e: any) {
+      setHealthMsg(/entitlement|authorization|not available/i.test(e.message)
+        ? 'Apple Health needs the app signed with a paid Apple Developer account. This install (AltStore, free Apple ID) cannot use it.'
+        : e.message);
+    }
+  };
+  useEffect(() => { if (ready && healthLoaded && health) importHealth(14).catch(() => {}); }, [ready, healthLoaded, health]);
   const [profile, setProfile] = useState<{ role: string; invite_code: string | null; name: string | null } | null>(null);
   const [links, setLinks] = useState<{ trainers: { id: string; name: string }[] }>({ trainers: [] });
   const [trainerCode, setTrainerCode] = useState('');
@@ -337,6 +361,14 @@ function Main() {
               </>}
             </View>
           )}
+          <View style={st.card}>
+            <Text style={st.h}>Apple Health</Text>
+            <Text style={st.sub}>Adds your Apple Watch and Health workouts as cardio. Read-only. Strength workouts and duplicates are skipped.</Text>
+            {healthSupported()
+              ? <Pressable style={st.finish} onPress={connectAppleHealth}><Text style={st.btnT}>{health ? 'Import again' : 'Connect Apple Health'}</Text></Pressable>
+              : <Text style={st.sub}>Not available on this device.</Text>}
+            {!!healthMsg && <Text style={{ color: /^Imported/.test(healthMsg) ? c.good : c.warn }}>{healthMsg}</Text>}
+          </View>
           <View style={st.card}>
             <Text style={st.h}>Appearance</Text>
             <View style={st.row}>

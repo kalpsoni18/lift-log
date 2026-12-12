@@ -19,6 +19,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.5.0",
+          "buildVersion": "6",
+          "date": "2026-12-12T04:00:00Z",
+          "localizedDescription": "Apple Health workout import (read-only). Needs a paid Apple Developer account, so on AltStore the app will say it is unavailable.",
+          "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v2-1.5.0/LiftLogv2.ipa",
+          "size": 10570352,
+          "minOSVersion": "16.4"
+        },
+        {
           "version": "1.4.0",
           "buildVersion": "5",
           "date": "2026-12-12T03:30:00Z",
@@ -69,7 +78,8 @@
           "com.apple.security.application-groups"
         ],
         "privacy": {
-          "NSFaceIDUsageDescription": "Allow LiftLogv2 to access your Face ID biometric data."
+          "NSFaceIDUsageDescription": "Allow LiftLogv2 to access your Face ID biometric data.",
+          "NSHealthShareUsageDescription": "Lift Log reads your Apple Watch and Health workouts to add them as cardio. It never writes to Health."
         }
       }
     }
