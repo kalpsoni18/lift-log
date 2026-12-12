@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { finishSession, shareText, Session } from './records';
+import { finishSession, shareText, Session, streak } from './records';
 
 const s = (sets: any[], ts = 1): Session => ({ kind: 'session', date: '2026-12-10', day: 'CHEST', dayName: 'Chest & Shoulders', ts, ex: [{ name: 'Pec deck', sets }] });
 
@@ -12,4 +12,14 @@ it('two finishes same day -> one session', () => {
 it('share format', () => {
   expect(shareText(s([{ w: '90', r: '14' }]))).toBe(
     "*Today's Logged Workout*\nChest & Shoulders · Thursday, Dec 10, 2026\n\n*1. Pec deck*\n   • Set 1: 90 lb × 14 reps");
+});
+
+const day = (date: string): any => ({ id: date, kind: 'session', date, data: {}, deleted: false, client_updated_at: 1, dirty: false });
+it('streak: rest days do not break it, unlogged today does not end it', () => {
+  // Mon 7, Tue 8, (Wed 9 missed but is a rest day), Thu 10, Fri 11 logged
+  const all = ['2026-12-07', '2026-12-08', '2026-12-10', '2026-12-11'].map(day);
+  expect(streak(all, [3], '2026-12-11')).toEqual({ current: 4, best: 4 });
+  expect(streak(all, [3], '2026-12-12')).toEqual({ current: 4, best: 4 }); // today empty, yesterday counts
+  expect(streak(all, [], '2026-12-11').current).toBe(2); // Wed not a rest day: breaks it
+  expect(streak([], [0], '2026-12-11')).toEqual({ current: 0, best: 0 });
 });

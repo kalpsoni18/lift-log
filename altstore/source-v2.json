@@ -12,12 +12,21 @@
       "bundleIdentifier": "com.kalpsoni.liftlog.v2",
       "developerName": "Kalp Soni",
       "subtitle": "Your trainer's plan, with a coach in your pocket",
-      "localizedDescription": "Log every set against your trainer's plan, get the next weight recommended, and sync to the same account as Lift Log v1.",
+      "localizedDescription": "Log every set against your trainer's plan, get the next weight recommended, track cardio, food and body, and sync to the same account as Lift Log v1.",
       "iconURL": "https://raw.githubusercontent.com/kalpsoni18/lift-log/main/app-v2/assets/icon.png",
       "tintColor": "#1f5fbf",
       "category": "lifestyle",
       "screenshots": [],
       "versions": [
+        {
+          "version": "1.1.0",
+          "buildVersion": "2",
+          "date": "2026-12-12T02:30:00Z",
+          "localizedDescription": "Login screen first, bottom tab bar, dark mode, v1 look (Barlow, colours, day streak). New Cardio, Food and Body screens. Forgot password.",
+          "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v2-1.1.0/LiftLogv2.ipa",
+          "size": 10272952,
+          "minOSVersion": "16.4"
+        },
         {
           "version": "1.0.0",
           "buildVersion": "1",
@@ -30,7 +39,9 @@
       ],
       "appPermissions": {
         "entitlements": [],
-        "privacy": { "NSFaceIDUsageDescription": "Allow LiftLogv2 to access your Face ID biometric data." }
+        "privacy": {
+          "NSFaceIDUsageDescription": "Allow LiftLogv2 to access your Face ID biometric data."
+        }
       }
     }
   ],

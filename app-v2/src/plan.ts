@@ -1,6 +1,13 @@
 export type Ex = { name: string; sets: number; target: string };
 export type Day = { key: string; name: string; weekday: number; exercises: Ex[] };
-export type Plan = { version: number; name: string; weekTarget: number; restDays: number[]; days: Day[] };
+export type Meal = { id: string; time?: string; name?: string; items?: string; kcal?: number; protein?: number; tiffin?: 'am' | 'lunch' | 'dinner'; trainingOnly?: boolean };
+export type Nutrition = {
+  waterTarget?: number; weekday: Meal[]; weekend: Meal[];
+  supplements?: { id: string; name: string; dose?: string; when?: string }[];
+  tiffinMenu?: Record<string, Partial<Record<'am' | 'lunch' | 'dinner', string>>>;
+};
+export type Plan = {
+  nutrition?: Nutrition; version: number; name: string; weekTarget: number; restDays: number[]; days: Day[] };
 
 const e = (name: string, sets: number, target: string): Ex => ({ name, sets, target });
 

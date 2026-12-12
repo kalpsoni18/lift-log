@@ -24,6 +24,7 @@ async function finish(url: string) {
 }
 
 export async function sendMagicLink(email: string) {
+  email = email.trim().toLowerCase();
   if (!isEmail(email)) throw new Error('Enter a valid email');
   const { error } = await supa.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo } });
   if (error) throw error;
@@ -65,6 +66,7 @@ export const signOutEverywhere = () => supa.auth.signOut({ scope: 'global' });
 
 /** Emails a reset link. The link returns to the app, which fires PASSWORD_RECOVERY and shows the new-password screen. */
 export async function sendPasswordReset(email: string) {
+  email = email.trim().toLowerCase();
   if (!isEmail(email)) throw new Error('Enter a valid email');
   const { error } = await supa.auth.resetPasswordForEmail(email, { redirectTo });
   if (error) throw error;

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, SafeAreaView, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
 import { Plan, pickPlan, SEED_PLAN } from './src/plan';
@@ -9,9 +11,18 @@ import { currentGate, enroll, removeFactor, verifiedFactorId, verify } from './s
 import { handleAuthUrl, linkProvider, Provider, sendMagicLink, sendPasswordReset, setNewPassword, signInWithCompanySSO, signInWithProvider, signOutEverywhere, unlinkProvider } from './src/auth';
 import { Gate, shouldWipe } from './src/rules';
 import { recommend, restFor, SetRow } from './src/recommend';
-import { ExLog, finishSession, lastSets, markClean, mergePulled, Rec, Session, shareText } from './src/records';
+import { useFonts } from 'expo-font';
+import { Barlow_500Medium, Barlow_700Bold } from '@expo-google-fonts/barlow';
+import { BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold } from '@expo-google-fonts/barlow-condensed';
+import { confirmDialog } from './src/ui';
+import { Text, TextInput, ThemeProvider, useTheme } from './src/theme';
+import Food from './src/screens/Food';
+import Cardio from './src/screens/Cardio';
+import Body from './src/screens/Body';
+import Welcome from './src/screens/Welcome';
+import { OAUTH, SSO } from './src/config';
+import { ExLog, finishSession, lastSets, markClean, mergePulled, Rec, Session, shareText, streak } from './src/records';
 
-const BLUE = '#1f5fbf';
 const iso = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 
 /** Persisted state. `loaded` is true once the stored value for the current key has been read; nothing is written before that. */
@@ -27,12 +38,14 @@ function useStored<T>(key: string, init: T) {
   return [v, setV, loadedKey === key] as const;
 }
 
-const confirmDialog = (title: string, msg: string, ok: () => void) =>
-  Platform.OS === 'web'
-    ? window.confirm(title + '\n' + msg) && ok()
-    : Alert.alert(title, msg, [{ text: 'Cancel', style: 'cancel' }, { text: 'Finish', onPress: ok }]);
-
 export default function App() {
+  const [loaded, err] = useFonts({ Barlow_500Medium, Barlow_700Bold, BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold });
+  if (!loaded && !err) return null;
+  return <SafeAreaProvider><ThemeProvider><Main /></ThemeProvider></SafeAreaProvider>;
+}
+
+function Main() {
+  const { st, c, pref, setPref, dark } = useTheme();
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 60000); return () => clearInterval(t); }, []); // keeps "today" fresh past midnight
   const today = iso();
@@ -43,7 +56,7 @@ export default function App() {
   const [recs, setRecs, recsLoaded] = useStored<Rec[]>('records', []);
   const [draft, setDraft] = useStored<Record<string, SetRow[][]>>('draft:' + today, {});
   const [rest, setRest] = useState(0);
-  const [tab, setTab] = useState<'log' | 'history' | 'more'>('log');
+  const [tab, setTab] = useState<'log' | 'food' | 'cardio' | 'body' | 'history' | 'more'>('log');
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
   const [msg, setMsg] = useState('');
@@ -94,10 +107,17 @@ export default function App() {
   });
   const signOutAll = async () => { await signOutEverywhere(); await wipeLocal(); await AsyncStorage.removeItem('uid'); };
 
-  const signIn = () => run(async () => {
-    const { error } = await supa.auth.signInWithPassword({ email, password: pw });
-    if (error) throw error;
-  });
+  const signIn = async () => {
+    if (!email.trim() || !pw) return setMsg('Enter your email and password');
+    setSigning(true); setMsg('');
+    const { error } = await supa.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: pw });
+    setSigning(false);
+    if (error) return setMsg(error.message === 'Invalid login credentials' ? 'Wrong email or password' : error.message);
+    setPw(''); setGuest(false); doSync();
+  };
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [guest, setGuest, guestLoaded] = useStored<boolean>('guest', false);
+  const [signing, setSigning] = useState(false);
   const [gate, setGate] = useState<Gate>('checking');
   const [pending, setPending] = useState<{ factorId: string; secret: string; uri: string } | null>(null);
   const [code, setCode] = useState('');
@@ -118,6 +138,7 @@ export default function App() {
   const [showEmail, setShowEmail] = useState(false);
   const loadIds = () => supa.auth.getUserIdentities().then((r) => setIds(r.data?.identities.map((i) => i.provider) ?? [])).catch(() => {});
   useEffect(() => {
+    supa.auth.getSession().then(({ data }) => setSignedIn(!!data.session)).catch(() => setSignedIn(false));
     loadIds(); refreshGate();
     Linking.getInitialURL().then(handleAuthUrl).catch((e) => setMsg(e.message));
     const link = Linking.addEventListener('url', (e) => handleAuthUrl(e.url).catch((x) => setMsg(x.message)));
@@ -128,6 +149,7 @@ export default function App() {
         if (shouldWipe(prev, session.user.id)) await wipeLocal();
         await AsyncStorage.setItem('uid', session.user.id);
       }
+      setSignedIn(!!session);
       loadIds(); refreshGate();
     });
     return () => { data.subscription.unsubscribe(); link.remove(); };
@@ -137,6 +159,7 @@ export default function App() {
 
   useEffect(() => { if (rest <= 0) return; const t = setTimeout(() => setRest(rest - 1), 1000); return () => clearTimeout(t); }, [rest]);
 
+  const streakNow = streak(recs, plan.restDays ?? [0], today);
   const rows = (ei: number): SetRow[] =>
     draft[dayKey]?.[ei] ?? Array.from({ length: day.exercises[ei].sets }, () => ({ w: '', r: '' }));
   const setRows = (ei: number, r: SetRow[]) =>
@@ -153,18 +176,24 @@ export default function App() {
     confirmDialog('Finish workout?', empty.length ? 'Unfinished:\n' + empty.join('\n') : 'All exercises logged.', () => {
       setRecs((cur) => finishSession(cur, s));
       setDraft({ ...draft, [dayKey]: [] });
-    });
+    }, 'Finish');
   };
 
   if (recovery) {
     return (
       <SafeAreaView style={st.root}><View style={st.pad}><View style={st.card}>
         <Text style={st.h}>Set a new password</Text>
-        <TextInput style={st.in} secureTextEntry placeholder="new password (10+ characters)" value={newPw} onChangeText={setNewPw} />
-        <Pressable style={st.finish} onPress={savePw}><Text style={{ color: '#fff' }}>SAVE PASSWORD</Text></Pressable>
+        <TextInput style={[st.in, st.inL]} secureTextEntry placeholder="new password (10+ characters)" value={newPw} onChangeText={setNewPw} />
+        <Pressable style={st.finish} onPress={savePw}><Text style={st.btnT}>SAVE PASSWORD</Text></Pressable>
         <Text>{msg}</Text>
       </View></View></SafeAreaView>
     );
+  }
+  if (signedIn === null || !guestLoaded) return <SafeAreaView style={st.root}><Text style={st.pad}>Loading…</Text></SafeAreaView>;
+  if (!signedIn && !guest) {
+    return <Welcome email={email} setEmail={setEmail} pw={pw} setPw={setPw} busy={signing} msg={msg}
+      onSignIn={signIn} onForgot={forgot} onMagic={magic} onSkip={() => setGuest(true)}
+      providers={OAUTH} onProvider={(p) => run(() => signInWithProvider(p))} />;
   }
   if (gate === 'checking') return <SafeAreaView style={st.root}><Text style={st.pad}>Loading…</Text></SafeAreaView>;
   if (gate === 'error') {
@@ -172,8 +201,8 @@ export default function App() {
       <SafeAreaView style={st.root}><View style={st.pad}><View style={st.card}>
         <Text style={st.h}>Can't verify your account</Text>
         <Text>Connect to the internet and try again.</Text>
-        <Pressable style={st.finish} onPress={refreshGate}><Text style={{ color: '#fff' }}>RETRY</Text></Pressable>
-        <Pressable style={st.btnS} onPress={() => supa.auth.signOut()}><Text style={{ color: BLUE }}>Sign out</Text></Pressable>
+        <Pressable style={st.finish} onPress={refreshGate}><Text style={st.btnT}>RETRY</Text></Pressable>
+        <Pressable style={st.btnS} onPress={() => supa.auth.signOut()}><Text style={st.link}>Sign out</Text></Pressable>
       </View></View></SafeAreaView>
     );
   }
@@ -181,57 +210,71 @@ export default function App() {
     return (
       <SafeAreaView style={st.root}><View style={st.pad}><View style={st.card}>
         <Text style={st.h}>{gate === 'enroll' ? 'Set up two-step verification' : 'Enter your 6-digit code'}</Text>
-        {gate === 'enroll' && !pending && <Pressable style={st.finish} onPress={startEnroll}><Text style={{ color: '#fff' }}>START</Text></Pressable>}
+        {gate === 'enroll' && !pending && <Pressable style={st.finish} onPress={startEnroll}><Text style={st.btnT}>START</Text></Pressable>}
         {gate === 'enroll' && pending && <>
           <Text selectable>Add this key to your authenticator app:{'\n'}{pending.secret}</Text>
-          <Pressable style={st.btnS} onPress={() => Linking.openURL(pending.uri)}><Text style={{ color: BLUE }}>Open authenticator app</Text></Pressable>
+          <Pressable style={st.btnS} onPress={() => Linking.openURL(pending.uri)}><Text style={st.link}>Open authenticator app</Text></Pressable>
         </>}
         {(gate === 'challenge' || pending) && <>
           <TextInput style={st.in} keyboardType="number-pad" maxLength={6} placeholder="123456" value={code} onChangeText={setCode} />
-          <Pressable style={st.finish} onPress={confirmCode}><Text style={{ color: '#fff' }}>VERIFY</Text></Pressable>
+          <Pressable style={st.finish} onPress={confirmCode}><Text style={st.btnT}>VERIFY</Text></Pressable>
         </>}
-        <Pressable style={st.btnS} onPress={() => supa.auth.signOut()}><Text style={{ color: BLUE }}>Sign out</Text></Pressable>
+        <Pressable style={st.btnS} onPress={() => supa.auth.signOut()}><Text style={st.link}>Sign out</Text></Pressable>
         <Text>{msg}</Text>
       </View></View></SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={st.root}>
-      <View style={st.tabs}>
-        {(['log', 'history', 'more'] as const).map((t) => (
-          <Pressable key={t} style={st.tab} onPress={() => setTab(t)}><Text style={[st.tabT, tab === t && { color: BLUE }]}>{t.toUpperCase()}</Text></Pressable>
-        ))}
+    <SafeAreaView style={st.root} edges={['top', 'bottom']}>
+      <StatusBar style={dark ? 'light' : 'dark'} />
+      <View style={[st.row, { justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 6 }]}>
+        <Text style={st.title}>Lift Log</Text>
+        <Text style={st.sub}>{msg.startsWith('Sync failed') ? '● offline' : msg.startsWith('Synced') ? '● synced' : '○ on this phone'}</Text>
       </View>
-      {tab === 'more' ? (
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {tab === 'food' ? <Food plan={plan} recs={recs} setRecs={setRecs} today={today} />
+        : tab === 'cardio' ? <Cardio recs={recs} setRecs={setRecs} today={today} />
+        : tab === 'body' ? <Body recs={recs} setRecs={setRecs} today={today} />
+        : tab === 'more' ? (
         <ScrollView contentContainerStyle={st.pad}>
           <View style={st.card}>
             <Text style={st.h}>Account</Text>
-            {(['google', 'apple', 'azure'] as Provider[]).map((p) => (
+            {(['google', 'apple', 'azure'] as Provider[]).filter((p) => OAUTH.includes(p)).map((p) => (
               <Pressable key={p} style={st.finish} onPress={() => run(() => signInWithProvider(p))}>
-                <Text style={{ color: '#fff' }}>Continue with {p === 'azure' ? 'Microsoft' : p[0].toUpperCase() + p.slice(1)}</Text>
+                <Text style={st.btnT}>Continue with {p === 'azure' ? 'Microsoft' : p[0].toUpperCase() + p.slice(1)}</Text>
               </Pressable>
             ))}
-            <Pressable style={st.btnS} onPress={() => setShowEmail(!showEmail)}><Text style={{ color: BLUE }}>Continue with email</Text></Pressable>
+            <Pressable style={st.btnS} onPress={() => setShowEmail(!showEmail)}><Text style={st.link}>Continue with email</Text></Pressable>
             {showEmail && <>
-              <TextInput style={st.in} autoCapitalize="none" keyboardType="email-address" placeholder="email" value={email} onChangeText={setEmail} />
-              <TextInput style={st.in} secureTextEntry placeholder="password" value={pw} onChangeText={setPw} />
-              <Pressable style={st.finish} onPress={signIn}><Text style={{ color: '#fff' }}>SIGN IN</Text></Pressable>
-              <Pressable style={st.btnS} onPress={forgot}><Text style={{ color: BLUE }}>Forgot password?</Text></Pressable>
-              <Pressable style={st.btnS} onPress={magic}><Text style={{ color: BLUE }}>Email me a magic link</Text></Pressable>
+              <TextInput style={[st.in, st.inL]} autoCapitalize="none" keyboardType="email-address" placeholder="email" value={email} onChangeText={setEmail} />
+              <TextInput style={[st.in, st.inL]} secureTextEntry placeholder="password" value={pw} onChangeText={setPw} />
+              <Pressable style={st.finish} onPress={signIn}><Text style={st.btnT}>SIGN IN</Text></Pressable>
+              <Pressable style={st.btnS} onPress={forgot}><Text style={st.link}>Forgot password?</Text></Pressable>
+              <Pressable style={st.btnS} onPress={magic}><Text style={st.link}>Email me a magic link</Text></Pressable>
             </>}
-            <Pressable style={st.btnS} onPress={() => run(() => signInWithCompanySSO(email))}><Text style={{ color: BLUE }}>Use company SSO (enter work email above)</Text></Pressable>
-            <Pressable style={st.btnS} onPress={doSync}><Text style={{ color: BLUE }}>Sync now</Text></Pressable>
-            <Pressable style={st.btnS} onPress={signOut}><Text style={{ color: BLUE }}>Sign out</Text></Pressable>
-            <Pressable style={st.btnS} onPress={() => run(signOutAll)}><Text style={{ color: BLUE }}>Sign out everywhere</Text></Pressable>
+            {SSO && <Pressable style={st.btnS} onPress={() => run(() => signInWithCompanySSO(email))}><Text style={st.link}>Use company SSO (enter work email above)</Text></Pressable>}
+            <Pressable style={st.btnS} onPress={doSync}><Text style={st.link}>Sync now</Text></Pressable>
+            <Pressable style={st.btnS} onPress={signOut}><Text style={st.link}>Sign out</Text></Pressable>
+            <Pressable style={st.btnS} onPress={() => run(signOutAll)}><Text style={st.link}>Sign out everywhere</Text></Pressable>
             <Text>{msg}</Text>
+          </View>
+          <View style={st.card}>
+            <Text style={st.h}>Appearance</Text>
+            <View style={st.row}>
+              {(['auto', 'light', 'dark'] as const).map((p) => (
+                <Pressable key={p} style={[st.tab, pref === p && st.tabOn]} onPress={() => setPref(p)}>
+                  <Text style={[st.tabT, pref === p && { color: c.plateInk }]}>{p}</Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
           {!!ids.length && (
             <View style={st.card}>
               <Text style={st.h}>Delete account</Text>
               <Text style={st.sub}>Permanently deletes your Lift Log workouts, plan and profile. Type DELETE to confirm.</Text>
-              <TextInput style={st.in} autoCapitalize="characters" placeholder="DELETE" value={delText} onChangeText={setDelText} />
-              <Pressable style={[st.finish, { backgroundColor: '#b3261e' }]} onPress={deleteAccount}><Text style={{ color: '#fff' }}>DELETE MY DATA</Text></Pressable>
+              <TextInput style={[st.in, st.inL]} autoCapitalize="characters" placeholder="DELETE" value={delText} onChangeText={setDelText} />
+              <Pressable style={[st.finish, { backgroundColor: c.warn }]} onPress={deleteAccount}><Text style={st.btnT}>DELETE MY DATA</Text></Pressable>
             </View>
           )}
           {!!ids.length && (
@@ -239,12 +282,12 @@ export default function App() {
               <Text style={st.h}>Security</Text>
               {pending ? <>
                 <Text selectable>Key: {pending.secret}</Text>
-                <Pressable style={st.btnS} onPress={() => Linking.openURL(pending.uri)}><Text style={{ color: BLUE }}>Open authenticator app</Text></Pressable>
+                <Pressable style={st.btnS} onPress={() => Linking.openURL(pending.uri)}><Text style={st.link}>Open authenticator app</Text></Pressable>
                 <TextInput style={st.in} keyboardType="number-pad" maxLength={6} placeholder="6-digit code" value={code} onChangeText={setCode} />
-                <Pressable style={st.finish} onPress={confirmCode}><Text style={{ color: '#fff' }}>VERIFY</Text></Pressable>
+                <Pressable style={st.finish} onPress={confirmCode}><Text style={st.btnT}>VERIFY</Text></Pressable>
               </> : <>
-                <Pressable style={st.btnS} onPress={startEnroll}><Text style={{ color: BLUE }}>Enable authenticator app (TOTP)</Text></Pressable>
-                <Pressable style={st.btnS} onPress={dropMfa}><Text style={{ color: BLUE }}>Remove two-step verification</Text></Pressable>
+                <Pressable style={st.btnS} onPress={startEnroll}><Text style={st.link}>Enable authenticator app (TOTP)</Text></Pressable>
+                <Pressable style={st.btnS} onPress={dropMfa}><Text style={st.link}>Remove two-step verification</Text></Pressable>
               </>}
             </View>
           )}
@@ -255,8 +298,8 @@ export default function App() {
                 <View key={p} style={st.row}>
                   <Text style={{ flex: 1 }}>{p === 'azure' ? 'Microsoft' : p}</Text>
                   {ids.includes(p)
-                    ? <Pressable onPress={() => run(() => unlinkProvider(p))}><Text style={{ color: BLUE }}>Unlink</Text></Pressable>
-                    : p !== 'email' && <Pressable onPress={() => run(() => linkProvider(p))}><Text style={{ color: BLUE }}>Link</Text></Pressable>}
+                    ? <Pressable onPress={() => run(() => unlinkProvider(p))}><Text style={st.link}>Unlink</Text></Pressable>
+                    : p !== 'email' && OAUTH.includes(p) && <Pressable onPress={() => run(() => linkProvider(p))}><Text style={st.link}>Link</Text></Pressable>}
                 </View>
               ))}
             </View>
@@ -268,21 +311,28 @@ export default function App() {
             <View key={r.id} style={st.card}>
               <Text style={st.h}>{r.data.dayName} · {r.date}</Text>
               <Text>{r.data.ex.reduce((n: number, x: ExLog) => n + x.sets.reduce((v, s) => v + +s.w * +s.r, 0), 0)} lb volume</Text>
-              <Pressable style={st.btnS} onPress={() => Share.share({ message: shareText(r.data) })}><Text style={{ color: BLUE }}>Send to trainer</Text></Pressable>
+              <Pressable style={st.btnS} onPress={() => Share.share({ message: shareText(r.data) })}><Text style={st.link}>Send to trainer</Text></Pressable>
             </View>
           ))}
           {!recs.length && <Text>No sessions yet.</Text>}
         </ScrollView>
       ) : (
         <ScrollView contentContainerStyle={st.pad} keyboardShouldPersistTaps="handled">
-          {!todayDay && <Text style={st.card}>Rest day. Pick a day below to train anyway.</Text>}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <View style={st.card}>
+            <Text style={st.h}>{todayDay ? 'Today: ' + todayDay.name : 'Rest day'}</Text>
+            <Text style={st.sub}>
+              {recs.some((r) => r.kind === 'session' && !r.deleted && r.date === today) ? 'Workout done ✓' : todayDay ? 'Not logged yet' : 'Pick a day below to train anyway'}
+              {' · '}🔥 {streakNow.current} day streak (best {streakNow.best})
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {plan.days.map((d) => (
-              <Pressable key={d.key} onPress={() => setDayKey(d.key)} style={[st.chip, d.key === dayKey && { backgroundColor: BLUE }]}>
-                <Text style={{ color: d.key === dayKey ? '#fff' : '#222' }}>{d.name}</Text>
+              <Pressable key={d.key} onPress={() => setDayKey(d.key)} style={[st.chip, d.key === dayKey && st.chipOn]}>
+                <Text style={st.chipT}>{d.name}</Text>
+                <Text style={st.chipS}>{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.weekday] ?? ''}</Text>
               </Pressable>
             ))}
-          </ScrollView>
+          </View>
           {day.exercises.map((x, ei) => {
             const last = lastSets(recs, x.name, today);
             const rec = recommend(x.target, last?.sets);
@@ -291,45 +341,37 @@ export default function App() {
                 <Text style={st.h}>{x.name}</Text>
                 <Text style={st.sub}>Target {x.target}</Text>
                 {last && <Text style={st.sub}>Last {last.date}: {last.sets.map((s) => `${s.w}×${s.r}`).join(', ')}</Text>}
-                <Text style={[st.sub, { color: BLUE }]}>{rec.text}</Text>
+                <Text style={[st.sub, st.link]}>{rec.text}</Text>
                 {rows(ei).map((s, si) => (
                   <View key={si} style={st.row}>
+                    <Text style={st.num}>{si + 1}</Text>
                     <TextInput style={st.in} keyboardType="decimal-pad" placeholder="lb" value={s.w}
                       onChangeText={(w) => setRows(ei, rows(ei).map((q, i) => (i === si ? { ...q, w } : q)))} />
                     <TextInput style={st.in} keyboardType="number-pad" placeholder="reps" value={s.r}
                       onChangeText={(r) => setRows(ei, rows(ei).map((q, i) => (i === si ? { ...q, r } : q)))} />
-                    <Pressable accessibilityLabel={`Complete set ${si + 1}`} style={st.ok} onPress={() => {
+                    <Pressable accessibilityLabel={`Complete set ${si + 1}`} style={[st.done, !!s.w && !!s.r && st.doneOn]} onPress={() => {
                       if (!s.w && !s.r && rec.w) setRows(ei, rows(ei).map((q, i) => (i === si ? { w: String(rec.w), r: String(rec.reps) } : q)));
                       setRest(restFor(x.target));
-                    }}><Text style={{ color: '#fff', fontSize: 20 }}>✓</Text></Pressable>
+                    }}><Text style={{ color: s.w && s.r ? '#fff' : c.sub, fontSize: 18 }}>✓</Text></Pressable>
                   </View>
                 ))}
-                <Pressable style={st.btnS} onPress={() => setRows(ei, [...rows(ei), { w: '', r: '' }])}><Text style={{ color: BLUE }}>+ Set</Text></Pressable>
+                <Pressable style={st.btnS} onPress={() => setRows(ei, [...rows(ei), { w: '', r: '' }])}><Text style={st.link}>+ Set</Text></Pressable>
               </View>
             );
           })}
-          <Pressable style={st.finish} onPress={finish}><Text style={{ color: '#fff', fontWeight: '700' }}>FINISH WORKOUT</Text></Pressable>
+          <Pressable style={[st.finish, { marginBottom: 40 }]} onPress={finish}><Text style={st.btnT}>Finish workout</Text></Pressable>
         </ScrollView>
       )}
-      {rest > 0 && <Pressable style={st.timer} onPress={() => setRest(0)}><Text style={{ color: '#fff' }}>Rest {rest}s (tap to skip)</Text></Pressable>}
+      </KeyboardAvoidingView>
+      <View style={[st.tabs, { backgroundColor: c.card, borderTopWidth: 1, borderTopColor: c.border, paddingHorizontal: 4, paddingVertical: 4, gap: 0 }]}>
+        {([['log', '🏋️', 'Log'], ['food', '🍽️', 'Food'], ['cardio', '🏃', 'Cardio'], ['body', '⚖️', 'Body'], ['history', '🕘', 'History'], ['more', '⚙️', 'More']] as const).map(([t, icon, label]) => (
+          <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} style={{ flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', opacity: tab === t ? 1 : 0.55 }} onPress={() => setTab(t)}>
+            <Text style={{ fontSize: 20 }}>{icon}</Text>
+            <Text style={[st.tabT, { fontSize: 11, color: tab === t ? c.plate : c.sub }]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {rest > 0 && <Pressable style={st.timer} onPress={() => setRest(0)}><Text style={st.btnT}>Rest {rest}s (tap to skip)</Text></Pressable>}
     </SafeAreaView>
   );
 }
-
-const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#f4f6fa' },
-  pad: { padding: 12, gap: 10 },
-  tabs: { flexDirection: 'row' },
-  tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  tabT: { fontWeight: '700', letterSpacing: 1 },
-  card: { backgroundColor: '#fff', borderRadius: 10, padding: 12, gap: 4 },
-  h: { fontSize: 18, fontWeight: '700' },
-  sub: { color: '#555' },
-  row: { flexDirection: 'row', gap: 8, marginTop: 4 },
-  in: { flex: 1, minHeight: 44, borderWidth: 1, borderColor: '#ccd', borderRadius: 8, paddingHorizontal: 10, fontSize: 18 },
-  ok: { width: 44, minHeight: 44, borderRadius: 8, backgroundColor: BLUE, alignItems: 'center', justifyContent: 'center' },
-  btnS: { minHeight: 44, justifyContent: 'center' },
-  chip: { paddingHorizontal: 14, minHeight: 44, justifyContent: 'center', borderRadius: 22, backgroundColor: '#e3e8f2', marginRight: 8, marginBottom: 8 },
-  finish: { backgroundColor: BLUE, minHeight: 52, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginBottom: 40 },
-  timer: { position: 'absolute', bottom: 20, alignSelf: 'center', backgroundColor: '#111', paddingHorizontal: 18, paddingVertical: 12, borderRadius: 24 },
-});

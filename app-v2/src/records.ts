@@ -10,13 +10,13 @@ const filled = (s: SetRow) => !!s.w && !!s.r;
 export function finishSession(all: Rec[], s: Session, now = Date.now()): Rec[] {
   const clean: Session = { ...s, ex: s.ex.map((x) => ({ ...x, sets: x.sets.filter(filled) })).filter((x) => x.sets.length) };
   const hit = all.find((r) => r.kind === 'session' && !r.deleted && r.data.date === s.date && r.data.day === s.day);
-  if (!hit) return [...all, { id: 's' + s.ts, kind: 'session', date: s.date, data: clean, deleted: false, client_updated_at: now, dirty: true }];
+  if (!hit) return [...all, { id: 's' + s.ts, kind: 'session', date: s.date, data: { ...clean, updatedAt: now }, deleted: false, client_updated_at: now, dirty: true }];
   const ex: ExLog[] = (hit.data.ex as ExLog[]).map((x) => ({ ...x, sets: [...x.sets] }));
   for (const n of clean.ex) {
     const m = ex.find((x) => x.name === n.name);
     m ? m.sets.push(...n.sets) : ex.push(n);
   }
-  return all.map((r) => (r === hit ? { ...r, data: { ...r.data, ex }, client_updated_at: now, dirty: true } : r));
+  return all.map((r) => (r === hit ? { ...r, data: { ...r.data, ex, updatedAt: now }, client_updated_at: now, dirty: true } : r));
 }
 
 /** Most recent previous sets for an exercise, before `date`. */
@@ -47,3 +47,39 @@ export function mergePulled(local: Rec[], remote: Omit<Rec, 'dirty'>[]): Rec[] {
 /** After a push, clear dirty only for rows unchanged since they were sent, so edits made mid-sync still go out. */
 export const markClean = (cur: Rec[], pushed: Map<string, number>): Rec[] =>
   cur.map((r) => (pushed.get(r.id) === r.client_updated_at ? { ...r, dirty: false } : r));
+
+/** Create or replace one record by id. `updatedAt` inside data keeps v1 happy. */
+export function upsertRecord(all: Rec[], id: string, kind: string, date: string, data: object, now = Date.now()): Rec[] {
+  const rec: Rec = { id, kind, date, data: { ...data, kind, date, updatedAt: now }, deleted: false, client_updated_at: now, dirty: true };
+  return all.some((r) => r.id === id) ? all.map((r) => (r.id === id ? rec : r)) : [...all, rec];
+}
+
+/** Soft delete so the delete syncs. */
+export const removeRecord = (all: Rec[], id: string, now = Date.now()): Rec[] =>
+  all.map((r) => (r.id === id ? { ...r, deleted: true, client_updated_at: now, dirty: true } : r));
+
+export const live = (all: Rec[], kind: string) => all.filter((r) => r.kind === kind && !r.deleted);
+
+const addDay = (d: string, n: number) => new Date(new Date(d + 'T12:00:00').getTime() + n * 864e5).toISOString().slice(0, 10);
+
+/**
+ * Day streak: a day counts if it has a session or cardio. Plan rest days never break it.
+ * Today only counts once something is logged, but an unlogged today doesn't end yesterday's streak.
+ */
+export function streak(all: Rec[], restWeekdays: number[], today: string): { current: number; best: number } {
+  const days = new Set(all.filter((r) => !r.deleted && (r.kind === 'session' || r.kind === 'cardio')).map((r) => r.date));
+  if (!days.size) return { current: 0, best: 0 };
+  const rest = (d: string) => restWeekdays.includes(new Date(d + 'T12:00:00').getDay());
+  const run = (from: string) => { // count backwards from `from`
+    let n = 0;
+    for (let d = from; d >= [...days].sort()[0]; d = addDay(d, -1)) {
+      if (days.has(d)) n++;
+      else if (!rest(d)) break;
+    }
+    return n;
+  };
+  const current = run(days.has(today) || rest(today) ? today : addDay(today, -1));
+  let best = 0;
+  for (const d of days) best = Math.max(best, run(d));
+  return { current, best };
+}
