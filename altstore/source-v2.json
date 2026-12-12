@@ -8,7 +8,7 @@
   "tintColor": "#1f5fbf",
   "apps": [
     {
-      "name": "Lift Log v2",
+      "name": "Lift Log",
       "bundleIdentifier": "com.kalpsoni.liftlog.v2",
       "developerName": "Kalp Soni",
       "subtitle": "Your trainer's plan, with a coach in your pocket",
@@ -18,6 +18,15 @@
       "category": "lifestyle",
       "screenshots": [],
       "versions": [
+        {
+          "version": "1.7.1",
+          "buildVersion": "10",
+          "date": "2026-12-12T06:30:00Z",
+          "localizedDescription": "The app is now named Lift Log.",
+          "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v2-1.7.1/LiftLogv2.ipa",
+          "size": 10593832,
+          "minOSVersion": "16.4"
+        },
         {
           "version": "1.7.0",
           "buildVersion": "9",
