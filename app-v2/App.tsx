@@ -19,6 +19,7 @@ import { Text, TextInput, ThemeProvider, useTheme } from './src/theme';
 import Food from './src/screens/Food';
 import Cardio from './src/screens/Cardio';
 import Body from './src/screens/Body';
+import Insights from './src/screens/Insights';
 import Welcome from './src/screens/Welcome';
 import { OAUTH, SSO } from './src/config';
 import { ExLog, finishSession, lastSets, markClean, mergePulled, Rec, Session, shareText, streak } from './src/records';
@@ -56,7 +57,7 @@ function Main() {
   const [recs, setRecs, recsLoaded] = useStored<Rec[]>('records', []);
   const [draft, setDraft] = useStored<Record<string, SetRow[][]>>('draft:' + today, {});
   const [rest, setRest] = useState(0);
-  const [tab, setTab] = useState<'log' | 'food' | 'cardio' | 'body' | 'history' | 'more'>('log');
+  const [tab, setTab] = useState<'log' | 'food' | 'cardio' | 'body' | 'insights' | 'history' | 'more'>('log');
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
   const [msg, setMsg] = useState('');
@@ -235,6 +236,7 @@ function Main() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {tab === 'food' ? <Food plan={plan} recs={recs} setRecs={setRecs} today={today} />
         : tab === 'cardio' ? <Cardio recs={recs} setRecs={setRecs} today={today} />
+        : tab === 'insights' ? <Insights plan={plan} recs={recs} today={today} />
         : tab === 'body' ? <Body recs={recs} setRecs={setRecs} today={today} />
         : tab === 'more' ? (
         <ScrollView contentContainerStyle={st.pad}>
@@ -364,10 +366,10 @@ function Main() {
       )}
       </KeyboardAvoidingView>
       <View style={[st.tabs, { backgroundColor: c.card, borderTopWidth: 1, borderTopColor: c.border, paddingHorizontal: 4, paddingVertical: 4, gap: 0 }]}>
-        {([['log', '🏋️', 'Log'], ['food', '🍽️', 'Food'], ['cardio', '🏃', 'Cardio'], ['body', '⚖️', 'Body'], ['history', '🕘', 'History'], ['more', '⚙️', 'More']] as const).map(([t, icon, label]) => (
+        {([['log', '🏋️', 'Log'], ['food', '🍽️', 'Food'], ['cardio', '🏃', 'Cardio'], ['body', '⚖️', 'Body'], ['insights', '📈', 'Insights'], ['history', '🕘', 'History'], ['more', '⚙️', 'More']] as const).map(([t, icon, label]) => (
           <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} style={{ flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', opacity: tab === t ? 1 : 0.55 }} onPress={() => setTab(t)}>
             <Text style={{ fontSize: 20 }}>{icon}</Text>
-            <Text style={[st.tabT, { fontSize: 11, color: tab === t ? c.plate : c.sub }]}>{label}</Text>
+            <Text numberOfLines={1} style={[st.tabT, { fontSize: 10, color: tab === t ? c.plate : c.sub }]}>{label}</Text>
           </Pressable>
         ))}
       </View>

@@ -19,6 +19,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.2.0",
+          "buildVersion": "3",
+          "date": "2026-12-12T02:45:00Z",
+          "localizedDescription": "New Insights tab: readiness from WHOOP recovery, strength trends (top movers, stalled lifts, per-exercise sparklines), and the sleep and recovery link.",
+          "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v2-1.2.0/LiftLogv2.ipa",
+          "size": 10279435,
+          "minOSVersion": "16.4"
+        },
+        {
           "version": "1.1.0",
           "buildVersion": "2",
           "date": "2026-12-12T02:30:00Z",
