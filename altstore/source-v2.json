@@ -3,7 +3,7 @@
   "identifier": "com.kalpsoni18.liftlog.v2.source",
   "subtitle": "Kalp's workout tracker (Expo)",
   "description": "Source for Lift Log v2. Installs next to v1.",
-  "iconURL": "https://raw.githubusercontent.com/kalpsoni18/lift-log/app-v2/app-v2/assets/icon.png",
+  "iconURL": "https://raw.githubusercontent.com/kalpsoni18/lift-log/main/app-v2/assets/icon.png",
   "website": "https://github.com/kalpsoni18/lift-log/tree/app-v2/app-v2",
   "tintColor": "#1f5fbf",
   "apps": [
@@ -13,7 +13,7 @@
       "developerName": "Kalp Soni",
       "subtitle": "Your trainer's plan, with a coach in your pocket",
       "localizedDescription": "Log every set against your trainer's plan, get the next weight recommended, and sync to the same account as Lift Log v1.",
-      "iconURL": "https://raw.githubusercontent.com/kalpsoni18/lift-log/app-v2/app-v2/assets/icon.png",
+      "iconURL": "https://raw.githubusercontent.com/kalpsoni18/lift-log/main/app-v2/assets/icon.png",
       "tintColor": "#1f5fbf",
       "category": "lifestyle",
       "screenshots": [],
