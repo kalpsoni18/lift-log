@@ -4,7 +4,7 @@
   "subtitle": "Kalp's workout tracker (Expo)",
   "description": "Source for Lift Log v2. Installs next to v1.",
   "iconURL": "https://raw.githubusercontent.com/kalpsoni18/lift-log/main/app-v2/assets/icon.png",
-  "website": "https://github.com/kalpsoni18/lift-log/tree/app-v2/app-v2",
+  "website": "https://github.com/kalpsoni18/lift-log/tree/main/app-v2",
   "tintColor": "#1f5fbf",
   "apps": [
     {
