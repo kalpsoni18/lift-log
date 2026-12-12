@@ -63,21 +63,59 @@ One athlete's data: 9 workouts, 63 cardio entries (about 1,681 minutes), 41 days
 - Note: an earlier spec quoted slightly different figures for machine row (+22%) and lat pulldown (+13%) because it compared specific sets. Use the numbers above, which are what the app shows.
 - Sample size is one athlete over about two weeks. Present as "early personal data", not a study.
 
-## 7. How it works (architecture)
-- **App:** Expo (React Native) with TypeScript. One codebase, iPhone now; Android and web are possible later.
-- **Offline first:** every set is saved on the phone first and syncs later, because gyms have bad signal. Newest edit wins.
-- **Backend:** Supabase (Postgres database, login, edge functions). Row-level security means one user's rows are only readable by that user, or by a trainer the athlete linked.
-- **Recommendation engine:** "double progression". Stay at a weight until every set reaches the top of the rep range, then add the smallest jump (5 lb under 100 lb, else 10 lb). If no set reaches the bottom of the range, drop 10%.
-- **Weekly AI summary:** a server function computes the week's numbers and sends only those (never raw logs) to Claude. It returns 3 bullets and one focus, cached once per week per user.
-- **Integrations in the data today:** WHOOP recovery data (already imported through the earlier version of the app) feeds readiness and the sleep link.
+## 7. System design (for the technical slides)
 
+**Instruction to Claude chat:** make 3 to 4 technical slides from this section. Audience may be non-technical, so each slide gets one diagram and one plain-English takeaway. Draw the diagrams from the text below. Full detail is in `SYSTEM_DESIGN.md` (same folder).
+
+### Slide T1: the big picture
+Takeaway: **"The phone is the working copy; the cloud is the shared copy."**
 ```
-iPhone app (offline storage) <-> Supabase: Auth + Postgres (row-level security)
-                                           +-- trainer function (link, plans)
-                                           +-- weekly-summary function -> Claude
-                                           +-- delete-account function
-Home-screen widget <- shared app group on the phone
+ iPhone app (React Native + TypeScript)
+   |- local storage: every set is saved here first (works with no signal)
+   |- Keychain: login session
+   |- home-screen widget (reads shared phone storage)
+        |
+        |  sync over HTTPS (public key + the user's own login token)
+        v
+ Supabase (one project)
+   |- Auth: email, magic link, two-step verification (authenticator app)
+   |- Postgres database with row-level security (each user sees only their rows)
+   |- 3 edge functions (small server programs):
+        trainer      -> link athlete, push a plan
+        weekly-summary -> weekly totals -> Claude -> 3 bullets + 1 focus
+        delete-account -> removes the user's data
 ```
+- One codebase for the app. Pure logic (recommendations, insights, merging) is separate from screens, so it is unit tested: 42 tests.
+- Secrets: the app holds only the public key. The service key and the Claude key live only on the server.
+
+### Slide T2: offline-first sync (the "gym has bad signal" answer)
+Takeaway: **"Log first, sync later, newest edit wins."**
+1. Tap a set: saved on the phone and marked "unsent".
+2. About 1.5 seconds later (or on app open): pull newer rows from the cloud, merge, then push the unsent rows in batches of 500.
+3. If the same record changed in two places, the newer timestamp wins. Deletes are marked, not erased, so they sync too.
+4. Safeguards: sync waits until local data has loaded, so an empty phone can never overwrite the cloud. A different account signing in wipes the previous account's local data.
+- Honest limit: an edit made in the older app in the instant between the pull and the push can be overwritten. A server-side check would close it (roadmap).
+
+### Slide T3: the coach brain (recommendation engine and insights)
+Takeaway: **"The plan stays the trainer's. The app only coaches inside it."**
+- Double progression: stay at a weight until every set reaches the top of the rep range, then add 5 lb (under 100 lb) or 10 lb. If no set reaches the bottom, drop 10 percent. Never changes the trainer's exercises, sets or rep ranges.
+- Insights run on the phone from the logs: estimated 1RM per exercise (best weight x (1 + reps / 30)), stalled-lift detection (no gain in 3 sessions), sleep-to-recovery comparison, readiness (green, yellow, red), PR badges, streaks.
+- Weekly AI summary: the server sends only the week's totals to Claude, never raw logs, and caches one answer per week. (Built; switched on once the Claude key is set.)
+
+### Slide T4: security model and delivery
+Takeaway: **"Nobody reads another user's training data, and a trainer only sees what the athlete links."**
+- Row-level security in the database: every table is limited to the signed-in user's own rows.
+- Trainer flow: the athlete types the trainer's invite code to link; the athlete can unlink any time; trainers can send plans but can never edit logs.
+- Two-step verification (authenticator app): optional for athletes, required for trainers in the app and on the trainer server function. Honest gap: the database itself does not yet enforce it for trainer reads.
+- Login session in the iPhone Keychain; delete-account removes the user's data; sign-out wipes the phone's local copy.
+- Delivery: GitHub builds the iPhone app file, GitHub Releases hosts it, and AltStore installs and updates it. No App Store yet.
+
+### Technical facts for Q&A
+- Stack: Expo (React Native) + TypeScript, Supabase (Postgres, Auth, Edge Functions), SwiftUI widget, Claude API for the weekly summary.
+- Size: about 2,000 lines of app code, 3 edge functions, 5 database tables, 42 unit tests.
+- It reuses an existing database: the earlier app's tables were kept and extended, and both apps read the same rows.
+- Not verified yet: the widget, the trainer flow with two accounts, the Apple Health shortcut and the AI summary have not been run end to end on a phone.
+- Do not describe it as HIPAA compliant (see section 8).
 
 ## 8. Security and privacy (say only what is true)
 - Data is encrypted in transit (HTTPS) and at rest (the database provider's standard setup).

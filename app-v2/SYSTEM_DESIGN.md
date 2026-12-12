@@ -1,56 +1,63 @@
-# Lift Log v2: System Design (as built today)
+# Lift Log v2: System Design (as built, version 1.6.0)
 
-Status date: 2026-12-11. This describes what exists now, not the full spec. Section 9 lists what is not built.
+Status date: 2026-12-12. This describes what exists today. Section 12 lists what is not built or not verified.
 
 ## 1. What it is
 
-A personal workout tracker. The trainer's plan stays fixed. The app logs every set, recommends the next weight, and syncs to the cloud. It works offline first.
+A personal workout tracker for someone training on a coach's plan. The plan stays the trainer's. The app logs every set, recommends the next weight, tracks cardio, food and body, turns the data into insights, and lets a linked trainer read progress and push a new plan. It works offline first.
 
-v2 is an Expo (React Native + TypeScript) app. It shares one Supabase project with the older v1 app (Capacitor/WebView) and with NoBS Money. Same login, same `liftlog_*` tables.
+v2 is an Expo (React Native + TypeScript) app for iPhone, installed through AltStore. It shares one Supabase project with the older v1 app (Capacitor) and with an unrelated finance app (NoBS Money). Same login, same `liftlog_*` tables.
 
 ## 2. Big picture
 
 ```mermaid
 flowchart LR
-  subgraph Phone["Phone (iOS via AltStore) or browser"]
-    UI["App.tsx<br/>Log / History / More"]
+  subgraph Phone["iPhone (installed via AltStore)"]
+    UI["React Native app<br/>Log, Food, Cardio, Body,<br/>Insights, History, More, Trainer"]
     LS[("AsyncStorage<br/>records, plan, drafts, lastPull")]
-    KS[("Keychain / SecureStore<br/>auth session")]
+    KS[("Keychain<br/>auth session")]
+    WG["Home-screen widget<br/>(SwiftUI, WidgetKit)"]
+    AG[("App Group<br/>shared JSON")]
+    HB["HealthBridge<br/>(native, off on free signing)"]
     UI <--> LS
     UI <--> KS
+    UI -- "WidgetBridge" --> AG
+    AG --> WG
+    HB -.-> UI
   end
-  subgraph SB["Supabase project hustwxqoxtxpourxsyuy (shared with NoBS Money)"]
-    AUTH["Auth<br/>email, magic link, OAuth, SSO, MFA"]
-    DB[("Postgres + RLS<br/>liftlog_records, liftlog_plans,<br/>liftlog_profiles, liftlog_coach_links")]
-    FN["Edge Function<br/>liftlog-delete-account"]
+  subgraph SB["Supabase project (shared with NoBS Money)"]
+    AUTH["Auth<br/>email, magic link, OAuth, SSO, TOTP MFA"]
+    DB[("Postgres + Row Level Security<br/>liftlog_records, liftlog_plans,<br/>liftlog_profiles, liftlog_coach_links,<br/>liftlog_summaries")]
+    F1["Edge fn liftlog-trainer"]
+    F2["Edge fn liftlog-weekly-summary"]
+    F3["Edge fn liftlog-delete-account"]
   end
-  V1["v1 app (Capacitor)"] --> DB
-  UI -- "sync (REST, publishable key + user JWT)" --> DB
-  UI -- "sign in / MFA" --> AUTH
-  UI -- "delete account" --> FN
-  FN -- "service role (server only)" --> DB
-  FN --> AUTH
+  CL["Claude API"]
+  V1["v1 app"] --> DB
+  UI -- "sync over REST<br/>publishable key + user JWT" --> DB
+  UI -- "sign in, MFA" --> AUTH
+  UI --> F1
+  UI --> F2
+  UI --> F3
+  F2 -- "weekly totals only" --> CL
+  F1 & F2 & F3 -- "service role, server side only" --> DB
+  SH["iOS Shortcut<br/>reads Apple Health"] -- "liftlog://health?data=" --> UI
 ```
 
 - The phone holds the working copy. The cloud is the shared copy.
-- The client only ever has the publishable key plus the signed-in user's token. The service-role key exists only inside the edge function.
+- The client only ever has the publishable key plus the signed-in user's token. The service-role key exists only inside edge functions. The Claude key (not yet set) would live only in edge-function secrets.
 
-## 3. Code layout
+## 3. Layers
 
-| File | Job |
-|---|---|
-| `App.tsx` | All screens: Log, History, More (account, security, linked accounts, delete). State, sync driver, gate. |
-| `src/plan.ts` | Seed plan (version 0) and `pickPlan` (higher version wins). |
-| `src/recommend.ts` | Double-progression engine: `repRange`, `restFor`, `recommend`. Pure. |
-| `src/records.ts` | `finishSession` (same day + same plan day merges into one session), `lastSets`, `shareText` (WhatsApp format), `mergePulled`, `markClean`. Pure. |
-| `src/sync.ts` | `pushDirty` (500 per batch), `pullRecords` (1000 per page), `pullPlan`. Take a client argument so tests can stub it. |
-| `src/supa.ts` | Supabase client. PKCE flow. Session stored in SecureStore (Keychain) on device, browser storage on web. |
-| `src/auth.ts` | OAuth (Google, Apple, Microsoft), company SSO, magic link, link/unlink identity, global sign out, callback handler. |
-| `src/mfa.ts` | TOTP enroll, verify, remove. `currentGate()` with per-user cache. |
-| `src/rules.ts` | Pure rules: `mfaGate`, `assertCanUnlink`, `isEmail`, `shouldWipe`. |
-| `*.test.ts` | 18 tests (vitest) on the pure code. |
+| Layer | What | Where |
+|---|---|---|
+| UI | Screens, bottom tab bar, themes (light, dark, auto), Barlow fonts | `App.tsx`, `src/screens/*`, `src/theme.tsx` |
+| Pure logic | Rules with no network or UI, unit tested | `src/recommend.ts`, `records.ts`, `insights.ts`, `food.ts`, `rules.ts`, `healthMap.ts`, `widget.ts` |
+| Data access | Sync, auth, MFA, edge-function calls | `src/sync.ts`, `supa.ts`, `auth.ts`, `mfa.ts`, `api.ts` |
+| Native | Widget extension, widget bridge, Health bridge (Swift) | `native/ios/LiftLogWidget`, `modules/widget-bridge`, `modules/health-bridge` |
+| Server | Postgres with RLS, three edge functions | Supabase |
 
-Pure logic is kept out of `App.tsx` so it can be tested without a phone.
+Rule: anything that can be pure is kept out of the screens, so it can be tested without a phone. About 2,000 lines of TypeScript in the app, 140 in edge functions, 42 unit tests.
 
 ## 4. Data model
 
@@ -58,18 +65,20 @@ All tables are in `public`, all have Row Level Security on.
 
 | Table | Origin | Purpose |
 |---|---|---|
-| `liftlog_records` | existing (v1) | One row per workout / cardio / body / food / wellness item. PK `(user_id, id)`. `data` is JSON. `client_updated_at` is the last-write-wins clock. `deleted` is a soft delete. |
-| `liftlog_plans` | existing (v1) | One plan per user: `plan` JSON + `version` + `note`. |
-| `liftlog_profiles` | new | name, units, role (`athlete` / `trainer`), goal. Row created by a trigger on signup. |
+| `liftlog_records` | existing (v1) | One row per workout, cardio, body, food or wellness item. PK `(user_id, id)`. `data` is JSON. `client_updated_at` is the last-write-wins clock. `deleted` is a soft delete. |
+| `liftlog_plans` | existing (v1) | One plan per user: `plan` JSON, `version`, `note`. |
+| `liftlog_profiles` | new | name, units, role (`athlete` or `trainer`), goal, `invite_code` (unique, random 8 chars). Created by a trigger on signup. |
 | `liftlog_coach_links` | new | trainer to athlete links. |
+| `liftlog_summaries` | new | one cached weekly AI summary per user per ISO week. |
 
-Record ids and JSON shapes match v1 exactly (`s<ts>` for sessions, etc.), so v1 and v2 write the same rows without duplicates. Current data: 1 user, 115 rows (about 63 cardio, plus sessions and WHOOP wellness).
+Record ids and JSON shapes match v1 exactly (`s<ts>` sessions, `c<ts>` cardio, `b<ts>` body, `f<date>` food, `whoop-c-<date>` wellness), so v1 and v2 read and write the same rows without duplicates. Apple Health imports use fixed ids (`ah-<timestamp>`), so re-importing adds nothing.
 
 ### Access rules (RLS)
 
-- Own data: every table is limited to `user_id = auth.uid()` (v1 policies on records and plans; `own_profile`, `own_links` on the new tables).
-- Trainer read / plan update: policies `trainer_reads` and `trainer_writes_plan` exist and require a coach link. **They do not yet require MFA (aal2).** That stricter version is written but not applied (see section 9).
-- The signup trigger `liftlog_new_user` inserts a profile row. It swallows errors so it can never block a signup (the project is shared). Execute permission is revoked from API roles.
+- Own data: each table is limited to `user_id = auth.uid()`.
+- Trainer read of logs and trainer update of a plan: policies `trainer_reads` and `trainer_writes_plan` require a coach link. **They do not yet require two-step verification.** The stricter version is written but not applied (section 12).
+- Trainers can never write to logs. Plan pushes go through the `liftlog-trainer` function, not directly.
+- The signup trigger inserts a profile row, swallows errors so it can never block a signup (the project is shared), and has execute permission revoked from API roles.
 
 ## 5. Offline-first sync
 
@@ -79,94 +88,105 @@ sequenceDiagram
   participant A as App state + AsyncStorage
   participant S as Supabase
   U->>A: finish workout (write local, mark dirty)
-  Note over A: 1.5 s later, or on open / Sync now
+  Note over A: 1.5 s later, on open, or Sync now
   A->>S: PULL rows where updated_at > lastPull(user)
   A->>A: merge: newer client_updated_at wins
-  A->>S: PUSH dirty rows (upsert user_id,id)
-  A->>A: clear dirty only if row unchanged since sent
+  A->>S: PUSH dirty rows (upsert user_id,id), 500 per batch
+  A->>A: clear dirty only if the row is unchanged since sent
   A->>S: PULL plan, apply if version is higher
 ```
 
-Rules that matter:
-
 1. Every write lands locally first and is marked `dirty`. The app works with no signal.
-2. Sync waits until stored data has finished loading. This prevents an empty list from overwriting real data.
-3. Pull comes before push. A newer remote row replaces an older local one even if the local one was unsent (last write wins). Ties keep the local row.
-4. State updates after a sync are functional (`setRecs(cur => ...)`), so anything the user edits during the network call survives.
-5. `lastPull` is stored per user id.
-6. Deletes are soft (`deleted = true`) so they sync.
+2. Sync waits until stored data has finished loading, so an empty list cannot overwrite real data.
+3. Pull comes before push. A newer remote row replaces an older local one even if the local one was unsent. Ties keep the local row.
+4. State updates after a sync are functional, so edits made during the network call survive.
+5. `lastPull` is stored per user id. Deletes are soft so they sync.
+6. A plan from the cloud replaces the local one only when its version is higher. The built-in seed plan is version 0, so any cloud plan wins. A trainer's note shows as a banner.
 7. Known gap: a v1 edit landing between the pull and the push can be overwritten. Closing it needs a server-side check.
-
-Triggers: app open, 1.5 s after a change while rows are dirty, and the "Sync now" button.
 
 ## 6. The recommendation engine
 
 Pure function `recommend(target, lastSets)`. It never changes exercises, sets or rep ranges, only weight and rep target.
 
-- No history: pick a weight for the top of the rep range.
+- No history: pick a weight you can lift for the top of the range with 1 to 2 reps in reserve.
 - No set reached the bottom of the range: drop 10 percent, round to 2.5.
-- Every set at the top weight hit the top of the range: add 5 lb (under 100) or 10 lb, aim for the bottom of the range.
+- Every set hit the top of the range: add 5 lb (under 100) or 10 lb, aim for the bottom of the range.
 - Otherwise: same weight, best reps plus 1 (capped at the top).
 
-Rest timer: top of range 12 or less = 120 s, 15 or less = 90 s, else 60 s. Tapping the check mark on an empty row fills it with the recommendation.
+Rest timer by top of range: 12 or less = 120 s, 15 or less = 90 s, else 60 s. Tapping the check on an empty row fills it from the recommendation.
 
-## 7. Authentication and security
+## 7. Insights, PRs and streak (all computed on the phone)
+
+- **Strength trend:** estimated 1RM per session = best set weight x (1 + reps / 30) (Epley). Compared first to latest per exercise. Top movers and stalled lifts (no gain in 3 sessions).
+- **Sleep and recovery:** mean WHOOP recovery after nights under 6.5 h versus 7.5 h or more. Needs at least 3 nights in each group.
+- **Readiness:** latest recovery. 67 or more green, 34 to 66 yellow, 33 or less red. Shows "not today" if the reading is old.
+- **Consistency:** sessions in the last 14 days and this week against the plan's weekly target.
+- **PR badge:** a session's heaviest set beats every earlier session's heaviest set for that exercise. A first-time exercise is not a PR.
+- **Streak:** any session or cardio counts, plan rest days do not break it, an unlogged today does not end yesterday's streak. Best streak tracked.
+
+## 8. Authentication and security
 
 ```mermaid
 flowchart TD
   A[App opens] --> B{Session in Keychain?}
-  B -- no --> C[Sign-in options on More tab]
+  B -- no --> C[Login screen]
   B -- yes --> D[currentGate]
-  D -->|role + factor, from network or per-user cache| E{Gate}
+  D -->|role and factor, network or per-user cache| E{Gate}
   E -- ok --> F[App]
   E -- challenge --> G[6-digit code screen]
-  E -- enroll, trainer without MFA --> H[Set up authenticator]
-  E -- error: offline and no cache --> I[Cannot verify, retry]
+  E -- enroll: trainer without MFA --> H[Set up authenticator]
+  E -- error: offline, no cache --> I[Cannot verify, retry]
   G --> F
   H --> F
 ```
 
-- **Methods in code:** email + password, magic link, Google, Apple, Microsoft (OAuth in the system browser), company SSO by email domain. PKCE flow. A callback handler turns the return link into a session; each code is exchanged once.
-- **Sessions:** stored in iOS Keychain (SecureStore). The web build uses browser storage.
-- **Account linking:** Linked accounts card with Link / Unlink. The last method cannot be unlinked.
+- **Login screen first.** Email and password, forgot password (emailed link, then a "set new password" screen, minimum 10 characters), sign-in link by email. Google, Apple, Microsoft and company SSO are coded but hidden until the providers are set up (`src/config.ts`). "Use without an account" keeps the app local only.
+- **Sessions** are stored in the iPhone Keychain. PKCE flow. Each callback code is exchanged once.
 - **MFA (TOTP):** optional for athletes, forced for trainers in the app. The gate fails closed: no verified answer means no entry. Role and factor status are cached per user so offline athletes still get in.
-- **Sign out:** syncs first, signs out, and wipes local records, plan, drafts and caches. "Sign out everywhere" revokes all sessions. A different account signing in also triggers a wipe, so it never inherits or uploads the previous account's data. First sign-in after offline use merges instead of wiping.
-- **Secrets:** the client holds only the publishable key. Provider secrets and SAML config belong in the Supabase dashboard.
+- **Account linking:** Link and Unlink per provider. The last method cannot be unlinked.
+- **Sign out** syncs first, then wipes local records, plan, drafts and caches. "Sign out everywhere" revokes all sessions. A different account signing in also triggers a wipe, so it never inherits or uploads another account's data.
+- **Secrets:** the client holds only the publishable key. Service-role and Claude keys are server side only.
+- **Not HIPAA compliant** and must not be described that way. No business associate agreement, shared project, no audit logs, no formal risk assessment.
 
-## 8. Delete account
+## 9. Edge functions (Deno, JWT required)
 
-Edge function `liftlog-delete-account` (deployed, version 1, JWT required). It has not been called.
+| Function | Does |
+|---|---|
+| `liftlog-trainer` | Actions: `link` (athlete enters a trainer code), `mylinks`, `unlink`, `plan` (trainer reads an athlete), `push` (trainer sends a plan). Trainer actions require role `trainer` and an `aal2` (two-step) token. `validatePlan` checks the plan's shape and bumps the version. |
+| `liftlog-weekly-summary` | Builds the week's numbers on the server (sessions, volume, PRs, gains, cardio, recovery, sleep), sends only those to Claude once per ISO week, caches the result in `liftlog_summaries`. Returns "not set up" until `ANTHROPIC_API_KEY` is set. |
+| `liftlog-delete-account` | Requires `{"confirm":"DELETE"}`. Deletes the caller's `liftlog_*` rows. Deletes the login itself only if the user has no NoBS Money data, because deleting the login cascades into those tables. |
 
-1. Identifies the caller from the token. It can only delete the caller's own data.
-2. Requires `{"confirm":"DELETE"}`.
-3. Deletes the caller's rows in `liftlog_records`, `liftlog_plans`, `liftlog_coach_links`, `liftlog_profiles`.
-4. Deletes the auth user **only if** the user has no NoBS Money data (no transactions and no bank links). Deleting the auth user cascades into every NoBS Money table, so for a shared account it deletes Lift Log data only and says so.
+## 10. Native pieces
 
-In the app: More tab, Delete account card. You must type DELETE.
+- **Widget:** SwiftUI WidgetKit extension (small and medium) showing today's workout and done tick, sessions this week against target, streak, last workout, cardio minutes. The app writes JSON to a shared App Group through `WidgetBridge`. The bridge handles AltStore renaming the group at signing.
+- **HealthBridge:** native read-only workout query. It needs the HealthKit entitlement, which a free Apple ID cannot sign, so it is off in the AltStore build and the app says so.
+- **Apple Health through a Shortcut (works on a free account):** an iOS Shortcut reads Health workouts and opens `liftlog://health?data=<JSON>`. The importer keeps cardio only, drops strength, drops anything within 15 minutes of an existing WHOOP or manual entry, and uses fixed ids so re-importing adds nothing. A paste box in More allows testing.
 
-## 9. Not built yet / open items
+## 11. Delivery
+
+```mermaid
+flowchart LR
+  C["Code in app-v2/ on main"] --> B["scripts/build-ios.sh<br/>expo prebuild, add widget, pod install,<br/>xcodebuild unsigned, ad-hoc sign with entitlements"]
+  B --> I["LiftLogv2.ipa"]
+  I --> R["GitHub Release v2-x.y.z"]
+  R --> S["altstore/source-v2.json on main"]
+  S --> P["AltStore on the phone<br/>signs with the user's Apple ID"]
+```
+
+- **v1** is a separate app and source (`com.kalpsoni.liftlog`). **v2** is `com.kalpsoni.liftlog.v2`, so they install side by side.
+- Pushes to `main` that touch `app-v2/` use `[skip ci]`, so v1's own build workflow does not run.
+- Free Apple ID limits apply: a 3-app cap and a 7-day refresh. The widget uses one extra App ID.
+
+## 12. Not built, not verified, open risks
 
 | Item | State |
 |---|---|
-| aal2 requirement on trainer policies | SQL written, migration declined three times. Until applied, MFA for trainers is enforced by the app only. No trainer accounts exist yet. |
-| Provider setup (Google, Apple, Microsoft, SSO), redirect URLs, identity linking, leaked-password protection, captcha | Dashboard work. Buttons exist but fail until configured. |
-| Insights (strength trend, sleep-recovery link, readiness, etc.) | Not started. WHOOP rows are already in `liftlog_records`. |
-| Food, Body, Cardio entry, imports, streak, widget, trainer dashboard, weekly AI summary | Not started. v1 still covers these. |
-| Date picker, rest-day card, Trainer/Cardio chips, history edit and delete | Not started. |
-| Units (kg), dark mode, Barlow fonts, onboarding screen, biometric unlock | Not started. |
-| QR code for MFA setup | Shows the key and an "open authenticator" link instead. |
-| Native Google/Apple sign-in, universal links | Not started. They use the web OAuth flow. |
-| Tests | 18 unit tests on pure logic. No tests against real Supabase, no UI tests, RLS two-account test not run. |
-
-## 10. Delivery
-
-- **v1** is still the app on AltStore (bundle id `com.kalpsoni.liftlog`). Unchanged.
-- **v2** is configured with bundle id `com.kalpsoni.liftlog.v2`, so it installs next to v1 and does not replace it.
-- Build path for v2: `expo prebuild` then an unsigned `xcodebuild`, zipped into an IPA. AltStore signs it on the phone. This was in progress when this file was written. The IPA exists only after that build succeeds.
-- A web export (`expo export -p web`) builds cleanly and can be hosted for a browser demo.
-
-## 11. Main risks
-
-- Sync and auth code is tested only with stubs, not against the real project end to end.
-- The Supabase project is shared with NoBS Money. Triggers, policies and redirect settings affect both apps.
-- Free Apple ID limits (7-day AltStore refresh, 3 apps) apply to the v2 install as well.
+| Trainer policies require two-step (aal2) in the database | Written, migration declined five times, not applied. Trainer MFA is enforced by the app and by the trainer function, not by the database. No trainer accounts exist yet. |
+| Google, Apple, Microsoft, company SSO | Code exists, buttons hidden. Needs dashboard setup, redirect URLs and identity linking. |
+| Weekly AI summary | Deployed, not switched on. Needs `ANTHROPIC_API_KEY`. |
+| Live Apple Health | Needs a paid Apple Developer account. The Shortcut route is built but not tested with a real Shortcut. |
+| Verified on a real device | Nothing. Widget, trainer flow (needs two accounts), Shortcut import, reset-password email flow and the AI summary have not been run end to end. |
+| History edit and delete, date picker, kg units, onboarding screen, Face ID unlock, WHOOP import inside v2 | Not built. |
+| Tests | 42 unit tests on pure logic and stubbed sync. No tests against real Supabase, no UI tests, no two-account RLS test. |
+| Shared project | Triggers, policies and redirect settings affect NoBS Money too. |
+| Not HIPAA compliant | See section 8. |
