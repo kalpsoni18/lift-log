@@ -87,8 +87,7 @@
           "com.apple.security.application-groups"
         ],
         "privacy": {
-          "NSFaceIDUsageDescription": "Allow LiftLogv2 to access your Face ID biometric data.",
-          "NSHealthShareUsageDescription": "Lift Log reads your Apple Watch and Health workouts to add them as cardio. It never writes to Health."
+          "NSFaceIDUsageDescription": "Allow LiftLogv2 to access your Face ID biometric data."
         }
       }
     }
