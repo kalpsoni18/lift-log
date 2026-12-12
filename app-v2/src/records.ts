@@ -70,9 +70,10 @@ export function streak(all: Rec[], restWeekdays: number[], today: string): { cur
   const days = new Set(all.filter((r) => !r.deleted && (r.kind === 'session' || r.kind === 'cardio')).map((r) => r.date));
   if (!days.size) return { current: 0, best: 0 };
   const rest = (d: string) => restWeekdays.includes(new Date(d + 'T12:00:00').getDay());
+  const first = [...days].sort()[0];
   const run = (from: string) => { // count backwards from `from`
     let n = 0;
-    for (let d = from; d >= [...days].sort()[0]; d = addDay(d, -1)) {
+    for (let d = from; d >= first; d = addDay(d, -1)) {
       if (days.has(d)) n++;
       else if (!rest(d)) break;
     }
