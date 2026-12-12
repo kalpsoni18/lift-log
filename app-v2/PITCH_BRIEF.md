@@ -1,6 +1,6 @@
 # Lift Log v2: pitch brief (for turning into a pitch deck)
 
-**How to use this file:** give it to Claude chat and say: "Build a 5-minute pitch deck from this brief. Use only the facts and numbers in it. Where it says 'not built' or 'planned', present it as roadmap, never as a feature. Ask me for audience, venue and tone if I haven't said." Status date: 2026-12-12. Current app version: 1.4.0.
+**How to use this file:** give it to Claude chat and say: "Build a 5-minute pitch deck from this brief. Use only the facts and numbers in it. Where it says 'not built' or 'planned', present it as roadmap, never as a feature. Ask me for audience, venue and tone if I haven't said." Status date: 2026-12-12. Current app version: 1.6.0.
 
 ## 1. The one-liner
 **"Your trainer's plan, with a coach in your pocket."**
@@ -29,14 +29,14 @@ Phone app (iPhone, installed through AltStore today). Light and dark mode. Look 
 
 **Screens, in order a user sees them**
 
-1. **Login (first screen).** Big blue "LIFT LOG" title, the tagline, email and password fields, a blue Sign in button, "Forgot password?" and "Email me a sign-in link", and a small "Use without an account". Works offline without signing in.
+1. **Login (first screen).** Full-screen blue background (navy in dark mode) with a big "LIFT LOG" title and the tagline, then a card holding the email and password fields, a blue Sign in button, "Forgot password?" and "Email me a sign-in link", and a small "Use without an account". Works offline without signing in.
 2. **Log (home tab).** Header shows the app name, a flame with the day streak, and sync status. A "Today" card says today's plan day (for example "Chest & Shoulders"), whether the workout is done, and the streak with the best streak. Below it, a grid of day buttons (Legs, Chest & Shoulders, Arms, Back, Shoulders & Arms) with the weekday under each. Each exercise is a card showing the trainer's target (for example "4 × 10–15"), what you lifted last time, and a blue recommendation line such as "110 lb × 10+ (go up)". Numbered set rows have lb and reps inputs and a round tick that turns green. Tapping the tick on an empty row fills it with the recommendation and starts the rest timer (a floating pill). "Finish workout" asks for confirmation, then shows a gold banner if you set a PR ("New PR: Pec deck 130 lb").
 3. **Food.** Today's meals from the plan with tiffin dishes, tick to eat, running protein and calories against the day's plan, a supplements checklist, and a water tracker with +250 ml. (Shows "No nutrition plan yet" until the trainer's plan includes nutrition.)
 4. **Cardio.** Pick a type (StairMaster, treadmill, run, walk, bike, rower and more), enter minutes, km, calories, heart rate and steps. A bar shows minutes this week against a 150-minute goal, then a list of entries.
 5. **Body.** Weekly check-in of weight (kg), waist and arm (inches), with a table showing change since the first check-in, coloured green or red for waist and arm.
 6. **Insights.** Cards for: the weekly AI summary (3 bullets and a focus for next week), readiness (today's WHOOP recovery as green, yellow or red with advice), consistency (sessions in 14 days, streak, PRs in 30 days), strength trends (top gains, stalled lifts), a mini bar chart per exercise, and the sleep-and-recovery link.
 7. **History.** Every workout with volume, a gold trophy line for each PR, and a "Send to trainer" button that shares a clean WhatsApp-style text through the iPhone share sheet.
-8. **More.** Account (sign in, sign out, sign out everywhere, password reset), Coaching (name, link a trainer by invite code, trainer mode and invite code), Appearance (Auto, Light, Dark), Security (two-step verification with an authenticator app), Delete account.
+8. **More.** Account (sign in, sign out, sign out everywhere, password reset), Apple Health (import Apple Watch and Health workouts as cardio via a Shortcut), Coaching (name, link a trainer by invite code, trainer mode and invite code), Appearance (Auto, Light, Dark), Security (two-step verification with an authenticator app), Delete account.
 9. **Trainer view** (for trainer accounts). List of linked athletes. Opening one shows their recent sessions with PRs and their full insights, read-only. A second tab lets the trainer edit the plan and send it with a note. The athlete sees a banner: "New plan from your trainer: <note>".
 10. **Home-screen widget** (small and medium). Today's workout and a done tick, sessions this week against target as a progress bar, the streak, last workout and weekly cardio minutes.
 
@@ -80,11 +80,14 @@ Home-screen widget <- shared app group on the phone
 ```
 
 ## 8. Security and privacy (say only what is true)
+- Data is encrypted in transit (HTTPS) and at rest (the database provider's standard setup).
+- Each user's data is protected by per-user access rules in the database. A trainer sees an athlete's workouts only after the athlete links them with an invite code. Trainers can send plans and can never edit logs. The athlete can unlink at any time.
 - Login sessions are stored in the iPhone Keychain. Optional two-step verification (authenticator app); required for trainer accounts in the app and on the trainer server function.
-- Trainers can read an athlete's workouts only after the athlete links them with an invite code, can send plans, and can never edit logs. The athlete can unlink at any time.
 - Users can delete their account and data inside the app.
-- The AI summary sees only weekly aggregates, never raw rows. The key lives on the server, never in the app.
-- **Honest gap:** the database-level rule that makes trainer log reads require two-step verification is written but not yet applied. Don't claim database-enforced MFA for trainer reads.
+- The weekly AI summary (when switched on) sees only weekly totals, never raw rows. The key lives on the server, never in the app.
+- Apple Health access is read-only.
+- **Do not claim HIPAA compliance or "HIPAA ready".** HIPAA applies to healthcare providers, insurers and their vendors, and the app is not set up for it: there is no signed business associate agreement with the database provider, the project is shared with another app, there are no audit logs, and no formal risk assessment. If asked: "Built with encryption and per-user access rules. A HIPAA-ready setup (signed agreement with the database provider, a dedicated project, audit logging) is a roadmap step if we serve clinics."
+- **Honest gap:** the database rule that makes trainer log reads require two-step verification is written but not applied. Don't claim database-enforced two-step verification for trainer reads.
 
 ## 9. Status: what exists and what doesn't
 | Built and in the current build (1.4.0) | State |
@@ -92,6 +95,7 @@ Home-screen widget <- shared app group on the phone
 | Login first, forgot password, magic link, session in Keychain | Built |
 | Log with recommendations, rest timer, drafts, finish and merge, PR badges, streak | Built |
 | Food, Cardio, Body, History, share to trainer | Built |
+| Apple Health workout import through an iOS Shortcut (strength and duplicates skipped) | Built; not yet tested with a real Shortcut |
 | Insights: strength trends, stalled lifts, sleep and recovery, readiness, consistency | Built |
 | Dark mode and v1 look | Built |
 | Home-screen widget (small and medium) | Built, included in the install; not yet confirmed on a phone |
@@ -102,7 +106,7 @@ Home-screen widget <- shared app group on the phone
 | Not built / planned (present as roadmap) |
 |---|
 | Sign in with Google, Apple, Microsoft and company SSO (code exists, buttons hidden until set up in the dashboard) |
-| WHOOP and Apple Health import inside v2, backup and restore |
+| Live Apple Health connection (needs a paid Apple Developer account; the code is in the app but switched off for the current install), WHOOP import inside v2, backup and restore |
 | Edit and delete in History, date picker for back-dating, Trainer session and free cardio chips |
 | Kilograms option, onboarding screen, Face ID unlock |
 | Android version, live WHOOP connection, AI form tips, App Store / TestFlight release |

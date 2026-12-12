@@ -24,7 +24,7 @@ import { pushWidget, widgetPayload } from './src/widget';
 import Trainer from './src/screens/Trainer';
 import { callFn, trainerApi } from './src/api';
 import { connectHealth, healthSupported, readWorkouts } from './src/health';
-import { planImport } from './src/healthMap';
+import { HKWorkout, parseShortcutWorkouts, planImport } from './src/healthMap';
 import Welcome from './src/screens/Welcome';
 import { OAUTH, SSO } from './src/config';
 import { ExLog, finishSession, lastSets, markClean, mergePulled, prsFor, Rec, Session, shareText, streak, upsertRecord } from './src/records';
@@ -153,8 +153,9 @@ function Main() {
   useEffect(() => {
     supa.auth.getSession().then(({ data }) => setSignedIn(!!data.session)).catch(() => setSignedIn(false));
     loadIds(); refreshGate(); loadProfile();
-    Linking.getInitialURL().then(handleAuthUrl).catch((e) => setMsg(e.message));
-    const link = Linking.addEventListener('url', (e) => handleAuthUrl(e.url).catch((x) => setMsg(x.message)));
+    const onUrl = (u: string | null) => (u?.includes('://health') ? Promise.resolve(handleHealthUrl(u)) : handleAuthUrl(u));
+    Linking.getInitialURL().then(onUrl).catch((e) => setMsg(e.message));
+    const link = Linking.addEventListener('url', (e) => onUrl(e.url).catch((x) => setMsg(x.message)));
     const { data } = supa.auth.onAuthStateChange(async (ev, session) => {
       if (ev === 'PASSWORD_RECOVERY') setRecovery(true);
       if (ev === 'SIGNED_IN' && session) {
@@ -176,12 +177,24 @@ function Main() {
   const [banner, setBanner] = useState('');
   const [health, setHealth, healthLoaded] = useStored<boolean>('health', false);
   const [healthMsg, setHealthMsg] = useState('');
-  // Imports Apple Health workouts as cardio. Strength workouts and duplicates of WHOOP/manual entries are skipped.
-  const importHealth = async (days: number) => {
-    const ws = await readWorkouts(Date.now() - days * 864e5);
+  // Adds workouts as cardio. Strength workouts and duplicates of WHOOP/manual entries are skipped; re-importing adds nothing.
+  const applyImport = (ws: HKWorkout[]) => {
     const p = planImport(recsRef.current, ws);
     if (p.add.length) setRecs((cur) => p.add.reduce((acc, a) => upsertRecord(acc, a.id, 'cardio', a.date, a.data), cur));
     return `Imported ${p.add.length} workout${p.add.length === 1 ? '' : 's'}. Skipped ${p.skippedDup} duplicates and ${p.skippedStrength} strength.`;
+  };
+  const importHealth = async (days: number) => applyImport(await readWorkouts(Date.now() - days * 864e5));
+  // From a Shortcut: liftlog://health?data=<url-encoded JSON>, or JSON pasted into the card.
+  const [shortcutText, setShortcutText] = useState('');
+  const importShortcut = (raw: string) => {
+    try { const m = applyImport(parseShortcutWorkouts(raw)); setHealthMsg(m); setBanner('Apple Health: ' + m); return true; }
+    catch (e: any) { setHealthMsg(e.message); return false; }
+  };
+  const handleHealthUrl = (url: string) => {
+    const q = url.split('?')[1] ?? '';
+    const raw = q.split('&').map((p) => p.split('=')).find(([k]) => k === 'data')?.[1];
+    if (!raw) return setHealthMsg('The link had no workout data');
+    try { importShortcut(decodeURIComponent(raw.replace(/\+/g, ' '))); setTab('more'); } catch { setHealthMsg('The link data could not be read'); }
   };
   const connectAppleHealth = async () => {
     setHealthMsg('');
@@ -363,10 +376,20 @@ function Main() {
           )}
           <View style={st.card}>
             <Text style={st.h}>Apple Health</Text>
-            <Text style={st.sub}>Adds your Apple Watch and Health workouts as cardio. Read-only. Strength workouts and duplicates are skipped.</Text>
+            <Text style={st.sub}>Adds your Apple Watch and Health workouts as cardio. Strength workouts and duplicates are skipped.</Text>
             {healthSupported()
               ? <Pressable style={st.finish} onPress={connectAppleHealth}><Text style={st.btnT}>{health ? 'Import again' : 'Connect Apple Health'}</Text></Pressable>
               : <Text style={st.sub}>Not available on this device.</Text>}
+            <Text style={[st.h, { fontSize: 16, marginTop: 6 }]}>Or use a Shortcut (works without a paid account)</Text>
+            <Text style={st.sub}>
+              {'1. Open Shortcuts, tap +, and add "Find Health Samples": Type Workouts, Start Date is in the last 7 days.\n'}
+              {'2. Add "Repeat with Each" over the results. Inside it add a Dictionary with these keys: start (Format Date of Start Date, ISO 8601), minutes (Duration), kcal (Active Energy), km (Distance), type (Workout type). Add the Dictionary to a variable list.\n'}
+              {'3. After the loop: Get Dictionary from the list as JSON text, then URL Encode it, then "Open URLs" with  liftlog://health?data=  followed by the encoded text.\n'}
+              {'4. Run it. Lift Log opens and imports. Action names differ a little between iOS versions.'}
+            </Text>
+            <TextInput style={[st.in, st.inL, { minHeight: 90, textAlignVertical: 'top', fontSize: 12, paddingTop: 8 }]} multiline autoCapitalize="none" autoCorrect={false}
+              placeholder='Or paste the JSON here, e.g. [{"start":"2026-12-03T18:00:00Z","minutes":30,"kcal":250,"km":5,"type":"Run"}]' value={shortcutText} onChangeText={setShortcutText} />
+            <Pressable style={st.btnS} onPress={() => importShortcut(shortcutText) && setShortcutText('')}><Text style={st.link}>Import pasted workouts</Text></Pressable>
             {!!healthMsg && <Text style={{ color: /^Imported/.test(healthMsg) ? c.good : c.warn }}>{healthMsg}</Text>}
           </View>
           <View style={st.card}>

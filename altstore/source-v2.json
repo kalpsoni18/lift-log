@@ -19,6 +19,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.6.0",
+          "buildVersion": "7",
+          "date": "2026-12-12T04:30:00Z",
+          "localizedDescription": "Apple Health import through an iOS Shortcut (works without a paid account) and a full-screen login page.",
+          "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v2-1.6.0/LiftLogv2.ipa",
+          "size": 10573792,
+          "minOSVersion": "16.4"
+        },
+        {
           "version": "1.5.0",
           "buildVersion": "6",
           "date": "2026-12-12T04:00:00Z",

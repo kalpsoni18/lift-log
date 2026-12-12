@@ -37,3 +37,25 @@ it('re-importing the same workouts adds nothing', () => {
   const existing = first.add.map((a) => cardio(a.id));
   expect(planImport(existing, [w('2026-12-03T18:00:00Z'), w('2026-12-04T18:00:00Z')]).add).toHaveLength(0);
 });
+
+import { parseShortcutWorkouts } from './healthMap';
+it('shortcut JSON: units, aliases, miles, hours, strength flagged', () => {
+  const ws = parseShortcutWorkouts(JSON.stringify([
+    { start: '2026-12-03T18:00:00Z', minutes: '30 min', kcal: '250 kcal', km: '5.2 km', type: 'Outdoor Run' },
+    { start: '2026-12-04T07:00:00Z', duration: '1.5 hr', distance: '3.1 mi', type: 'Walking' },
+    { start: '2026-12-05T07:00:00Z', minutes: 45, type: 'Traditional Strength Training' },
+    { start: 'garbage', minutes: 10 },
+  ]));
+  expect(ws).toHaveLength(3);
+  expect(ws[0]).toMatchObject({ type: 'Run', minutes: 30, kcal: 250, km: 5.2 });
+  expect(ws[1].minutes).toBe(90);
+  expect(ws[1].km).toBeCloseTo(4.99, 1);
+  expect(ws[2].type).toBe('Strength');
+  expect(planImport([], ws).add.map((a) => a.id)).toEqual(['ah-20261203180000', 'ah-20261204070000']);
+});
+it('shortcut JSON: object form, and clear errors', () => {
+  expect(parseShortcutWorkouts('{"workouts":[{"start":"2026-12-03T18:00:00Z","minutes":20,"type":"Cycling"}]}')[0].type).toBe('Bike');
+  expect(() => parseShortcutWorkouts('nope')).toThrow(/valid JSON/);
+  expect(() => parseShortcutWorkouts('[]')).toThrow(/No workouts/);
+  expect(() => parseShortcutWorkouts('[{"start":"x"}]')).toThrow(/valid start/);
+});

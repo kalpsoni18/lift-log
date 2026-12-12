@@ -40,3 +40,51 @@ export function planImport(existing: Rec[], workouts: HKWorkout[]) {
   }
   return { add, skippedStrength, skippedDup };
 }
+
+const typeFor = (t: string) => {
+  const s = t.toLowerCase();
+  if (/strength|weight|resistance/.test(s)) return 'Strength';
+  if (/run/.test(s)) return 'Run';
+  if (/walk|hik/.test(s)) return 'Walk';
+  if (/cycl|bike|biking/.test(s)) return 'Bike';
+  if (/row/.test(s)) return 'Rower';
+  if (/stair/.test(s)) return 'StairMaster';
+  if (/danc/.test(s)) return 'Dance';
+  if (/pickle/.test(s)) return 'Pickleball';
+  return 'Other';
+};
+
+/** First number in a value like 30, "30", "30 min", "5.2 km". Returns the number and the lowercase text after it. */
+const qty = (v: unknown): { n: number; unit: string } => {
+  if (typeof v === 'number') return { n: v, unit: '' };
+  const m = String(v ?? '').trim().match(/^(-?\d+(?:[.,]\d+)?)\s*([a-zA-Z]*)/);
+  return m ? { n: parseFloat(m[1].replace(',', '.')), unit: m[2].toLowerCase() } : { n: NaN, unit: '' };
+};
+
+/**
+ * Reads the JSON a Shortcut sends: an array (or {workouts: [...]}) of {start, minutes, kcal, km, type}.
+ * Tolerates strings with units: "30 min", "1.2 hr", "5.2 km", "3.1 mi", "800 m", "250 kcal".
+ * Distances without a unit are taken as km, durations without a unit as minutes.
+ */
+export function parseShortcutWorkouts(raw: string): HKWorkout[] {
+  let j: any;
+  try { j = JSON.parse(raw); } catch { throw new Error('That is not valid JSON'); }
+  const list: any[] = Array.isArray(j) ? j : Array.isArray(j?.workouts) ? j.workouts : [];
+  if (!list.length) throw new Error('No workouts found in that data');
+  const out: HKWorkout[] = [];
+  for (const w of list) {
+    const start = new Date(w?.start ?? w?.startDate ?? '');
+    if (Number.isNaN(start.getTime())) continue;
+    const d = qty(w.minutes ?? w.duration);
+    const minutes = /^h/.test(d.unit) ? d.n * 60 : /^s/.test(d.unit) ? d.n / 60 : d.n;
+    const k = qty(w.km ?? w.distance);
+    const km = k.unit === 'mi' || k.unit === 'miles' ? k.n * 1.609344 : k.unit === 'm' ? k.n / 1000 : k.n;
+    out.push({
+      id: start.toISOString(), start: start.toISOString(), end: start.toISOString(),
+      type: typeFor(String(w.type ?? w.workoutType ?? '')), minutes: Number.isFinite(minutes) ? minutes : 0,
+      kcal: Number.isFinite(qty(w.kcal ?? w.calories).n) ? qty(w.kcal ?? w.calories).n : 0, km: Number.isFinite(km) ? km : 0, source: 'Shortcuts',
+    });
+  }
+  if (!out.length) throw new Error('No workout had a valid start date');
+  return out;
+}
