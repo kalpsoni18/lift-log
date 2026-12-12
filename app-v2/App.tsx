@@ -12,6 +12,7 @@ import { handleAuthUrl, linkProvider, Provider, sendMagicLink, sendPasswordReset
 import { Gate, shouldWipe } from './src/rules';
 import { recommend, restFor, SetRow } from './src/recommend';
 import { useFonts } from 'expo-font';
+import * as SplashScreen from 'expo-splash-screen';
 import { Barlow_500Medium, Barlow_700Bold } from '@expo-google-fonts/barlow';
 import { BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold } from '@expo-google-fonts/barlow-condensed';
 import { confirmDialog } from './src/ui';
@@ -44,9 +45,14 @@ function useStored<T>(key: string, init: T) {
   return [v, setV, loadedKey === key] as const;
 }
 
+SplashScreen.preventAutoHideAsync();
+SplashScreen.setOptions({ fade: true, duration: 600 }); // native splash (barbell icon) fades out on iOS
+
 export default function App() {
   const [loaded, err] = useFonts({ Barlow_500Medium, Barlow_700Bold, BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold });
-  if (!loaded && !err) return null;
+  const ready = loaded || !!err;
+  useEffect(() => { if (ready) { const t = setTimeout(() => SplashScreen.hide(), 700); return () => clearTimeout(t); } }, [ready]); // short hold so the icon is seen
+  if (!ready) return null;
   return <SafeAreaProvider><ThemeProvider><Main /></ThemeProvider></SafeAreaProvider>;
 }
 

@@ -19,6 +19,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.7.0",
+          "buildVersion": "9",
+          "date": "2026-12-12T06:00:00Z",
+          "localizedDescription": "New launch screen: the barbell icon on gym blue that fades out when the app opens.",
+          "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v2-1.7.0/LiftLogv2.ipa",
+          "size": 10593822,
+          "minOSVersion": "16.4"
+        },
+        {
           "version": "1.6.1",
           "buildVersion": "8",
           "date": "2026-12-12T05:30:00Z",
