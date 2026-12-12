@@ -1,5 +1,5 @@
 {
-  "name": "Lift Log v2",
+  "name": "Lift Log",
   "identifier": "com.kalpsoni18.liftlog.v2.source",
   "subtitle": "Kalp's workout tracker (Expo)",
   "description": "Source for Lift Log v2. Installs next to v1.",
