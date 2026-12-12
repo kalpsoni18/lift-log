@@ -33,8 +33,8 @@ export async function pullRecords(c: Client, last: string) {
   return { rows, newest };
 }
 
-export async function pullPlan(c: Client): Promise<Plan | null> {
-  const { data, error } = await c.from('liftlog_plans').select('plan,version').maybeSingle();
+export async function pullPlan(c: Client): Promise<{ plan: Plan; note: string | null } | null> {
+  const { data, error } = await c.from('liftlog_plans').select('plan,version,note').maybeSingle();
   if (error) throw error;
-  return data ? { ...(data.plan as Plan), version: data.version } : null;
+  return data ? { plan: { ...(data.plan as Plan), version: data.version }, note: data.note ?? null } : null;
 }

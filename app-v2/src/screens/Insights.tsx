@@ -1,4 +1,6 @@
-import { ScrollView, View } from 'react-native';
+import { ReactNode, useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
+import { callFn } from '../api';
 import { readiness, sessionsIn, sleepRecovery, strengthTrends } from '../insights';
 import { Plan } from '../plan';
 import { prCount, Rec, streak } from '../records';
@@ -18,8 +20,18 @@ function Spark({ values, color }: { values: number[]; color: string }) {
   );
 }
 
-export default function Insights({ plan, recs, today }: { plan: Plan; recs: Rec[]; today: string }) {
+type Summary = { bullets: string[]; focus: string; week: string };
+
+export default function Insights({ plan, recs, today, readOnly, extra, signedIn }: { plan: Plan; recs: Rec[]; today: string; readOnly?: boolean; extra?: ReactNode; signedIn?: boolean }) {
   const { st, c } = useTheme();
+  const [sum, setSum] = useState<Summary | null>(null);
+  const [sumErr, setSumErr] = useState('');
+  const [sumBusy, setSumBusy] = useState(false);
+  const getSummary = async () => {
+    setSumBusy(true); setSumErr('');
+    try { setSum(await callFn<Summary>('liftlog-weekly-summary')); } catch (e: any) { setSumErr(e.message); }
+    setSumBusy(false);
+  };
   const ready = readiness(recs);
   const trends = strengthTrends(recs);
   const movers = trends.filter((t) => t.pct > 0).slice(0, 3);
@@ -33,6 +45,23 @@ export default function Insights({ plan, recs, today }: { plan: Plan; recs: Rec[
 
   return (
     <ScrollView contentContainerStyle={st.pad}>
+      {extra}
+      {!readOnly && (
+        <View style={st.card}>
+          <Text style={st.h}>Weekly summary</Text>
+          {sum ? <>
+            {sum.bullets.map((b, i) => <Text key={i}>• {b}</Text>)}
+            <Text style={{ fontWeight: '700', color: c.plate }}>Focus: {sum.focus}</Text>
+            <Text style={st.sub}>Week {sum.week}. Written by Claude from your weekly numbers only, not your raw log.</Text>
+          </> : <>
+            <Text style={st.sub}>Three bullets and one focus for next week, written by Claude from your weekly numbers.</Text>
+            {signedIn === false
+              ? <Text style={st.sub}>Sign in to use this.</Text>
+              : <Pressable style={[st.finish, sumBusy && { opacity: 0.6 }]} disabled={sumBusy} onPress={getSummary}><Text style={st.btnT}>{sumBusy ? 'Writing…' : 'Get this week\'s summary'}</Text></Pressable>}
+          </>}
+          {!!sumErr && <Text style={{ color: c.warn }}>{sumErr}</Text>}
+        </View>
+      )}
       {ready && (
         <View style={[st.card, { borderColor: tone(ready.level), borderWidth: 2 }]}>
           <Text style={st.h}>Readiness</Text>

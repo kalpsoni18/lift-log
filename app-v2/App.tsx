@@ -21,6 +21,8 @@ import Cardio from './src/screens/Cardio';
 import Body from './src/screens/Body';
 import Insights from './src/screens/Insights';
 import { pushWidget, widgetPayload } from './src/widget';
+import Trainer from './src/screens/Trainer';
+import { callFn, trainerApi } from './src/api';
 import Welcome from './src/screens/Welcome';
 import { OAUTH, SSO } from './src/config';
 import { ExLog, finishSession, lastSets, markClean, mergePulled, prsFor, Rec, Session, shareText, streak } from './src/records';
@@ -58,12 +60,14 @@ function Main() {
   const [recs, setRecs, recsLoaded] = useStored<Rec[]>('records', []);
   const [draft, setDraft] = useStored<Record<string, SetRow[][]>>('draft:' + today, {});
   const [rest, setRest] = useState(0);
-  const [tab, setTab] = useState<'log' | 'food' | 'cardio' | 'body' | 'insights' | 'history' | 'more'>('log');
+  const [tab, setTab] = useState<'log' | 'food' | 'cardio' | 'body' | 'insights' | 'history' | 'more' | 'trainer'>('log');
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
   const [msg, setMsg] = useState('');
   const recsRef = useRef(recs);
   recsRef.current = recs;
+  const planRef = useRef(plan);
+  planRef.current = plan;
   const ready = recsLoaded && planLoaded;
 
   // Pull first, merge (last write wins), then push what is still newer here. State updates are functional so edits made mid-sync survive.
@@ -83,7 +87,13 @@ function Main() {
       setRecs((cur) => markClean(cur, sent));
       await AsyncStorage.setItem(lk, newest);
       const remote = await pullPlan(supa);
-      if (remote) setPlan((cur) => pickPlan(cur, remote));
+      if (remote) {
+        const cur = planRef.current;
+        if (remote.plan.version > cur.version) {
+          setPlan(remote.plan);
+          if (cur.version > 0 && remote.note) setBanner('New plan from your trainer: ' + remote.note);
+        }
+      }
       setMsg('Synced ' + new Date().toLocaleTimeString());
     } catch (e: any) { setMsg('Sync failed: ' + e.message); }
     finally { busy.current = false; }
@@ -101,8 +111,7 @@ function Main() {
   const [delText, setDelText] = useState('');
   const deleteAccount = () => run(async () => {
     if (delText !== 'DELETE') throw new Error('Type DELETE to confirm');
-    const { data, error } = await supa.functions.invoke('liftlog-delete-account', { body: { confirm: 'DELETE' } });
-    if (error) throw error;
+    const data = await callFn('liftlog-delete-account', { confirm: 'DELETE' });
     await supa.auth.signOut({ scope: 'local' }).catch(() => {});
     await wipeLocal(); await AsyncStorage.removeItem('uid'); setDelText('');
     setMsg(data.deletedAccount ? 'Account deleted' : 'Lift Log data deleted. ' + data.reason);
@@ -141,7 +150,7 @@ function Main() {
   const loadIds = () => supa.auth.getUserIdentities().then((r) => setIds(r.data?.identities.map((i) => i.provider) ?? [])).catch(() => {});
   useEffect(() => {
     supa.auth.getSession().then(({ data }) => setSignedIn(!!data.session)).catch(() => setSignedIn(false));
-    loadIds(); refreshGate();
+    loadIds(); refreshGate(); loadProfile();
     Linking.getInitialURL().then(handleAuthUrl).catch((e) => setMsg(e.message));
     const link = Linking.addEventListener('url', (e) => handleAuthUrl(e.url).catch((x) => setMsg(x.message)));
     const { data } = supa.auth.onAuthStateChange(async (ev, session) => {
@@ -152,7 +161,7 @@ function Main() {
         await AsyncStorage.setItem('uid', session.user.id);
       }
       setSignedIn(!!session);
-      loadIds(); refreshGate();
+      loadIds(); refreshGate(); loadProfile();
     });
     return () => { data.subscription.unsubscribe(); link.remove(); };
   }, []);
@@ -163,6 +172,35 @@ function Main() {
 
   const streakNow = streak(recs, plan.restDays ?? [0], today);
   const [banner, setBanner] = useState('');
+  const [profile, setProfile] = useState<{ role: string; invite_code: string | null; name: string | null } | null>(null);
+  const [links, setLinks] = useState<{ trainers: { id: string; name: string }[] }>({ trainers: [] });
+  const [trainerCode, setTrainerCode] = useState('');
+  const [myName, setMyName] = useState('');
+  const loadProfile = async () => {
+    const { data: { session } } = await supa.auth.getSession();
+    if (!session) { setProfile(null); setLinks({ trainers: [] }); return; }
+    await supa.from('liftlog_profiles').upsert({ id: session.user.id }, { onConflict: 'id', ignoreDuplicates: true });
+    const { data } = await supa.from('liftlog_profiles').select('role,invite_code,name').eq('id', session.user.id).maybeSingle();
+    setProfile(data); setMyName(data?.name ?? '');
+    trainerApi({ action: 'mylinks' }).then((r) => setLinks({ trainers: r.trainers })).catch(() => {});
+  };
+  const setRole = (role: 'athlete' | 'trainer') => run(async () => {
+    const { data: { session } } = await supa.auth.getSession();
+    const { error } = await supa.from('liftlog_profiles').update({ role }).eq('id', session!.user.id);
+    if (error) throw error;
+    await loadProfile(); await refreshGate();
+  });
+  const saveName = () => run(async () => {
+    const { data: { session } } = await supa.auth.getSession();
+    const { error } = await supa.from('liftlog_profiles').update({ name: myName.trim() || null }).eq('id', session!.user.id);
+    if (error) throw error;
+    setMsg('Name saved');
+  });
+  const linkTrainer = () => run(async () => {
+    const r = await trainerApi({ action: 'link', code: trainerCode });
+    setTrainerCode(''); setMsg(`Linked to ${r.trainer.name}. They can now see your workouts.`); await loadProfile();
+  });
+  const unlinkTrainer = (id: string) => run(async () => { await trainerApi({ action: 'unlink', trainerId: id }); await loadProfile(); setMsg('Trainer unlinked'); });
   useEffect(() => { if (!banner) return; const t = setTimeout(() => setBanner(''), 6000); return () => clearTimeout(t); }, [banner]);
   useEffect(() => { if (ready) pushWidget(widgetPayload(recs, plan, today)).catch(() => {}); }, [recs, plan, today, ready]);
   const rows = (ei: number): SetRow[] =>
@@ -247,9 +285,10 @@ function Main() {
         </Pressable>
       )}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      {tab === 'food' ? <Food plan={plan} recs={recs} setRecs={setRecs} today={today} />
+      {tab === 'trainer' ? <Trainer today={today} onBack={() => setTab('more')} />
+        : tab === 'food' ? <Food plan={plan} recs={recs} setRecs={setRecs} today={today} />
         : tab === 'cardio' ? <Cardio recs={recs} setRecs={setRecs} today={today} />
-        : tab === 'insights' ? <Insights plan={plan} recs={recs} today={today} />
+        : tab === 'insights' ? <Insights plan={plan} recs={recs} today={today} signedIn={!!signedIn} />
         : tab === 'body' ? <Body recs={recs} setRecs={setRecs} today={today} />
         : tab === 'more' ? (
         <ScrollView contentContainerStyle={st.pad}>
@@ -274,6 +313,30 @@ function Main() {
             <Pressable style={st.btnS} onPress={() => run(signOutAll)}><Text style={st.link}>Sign out everywhere</Text></Pressable>
             <Text>{msg}</Text>
           </View>
+          {!!signedIn && !!profile && (
+            <View style={st.card}>
+              <Text style={st.h}>Coaching</Text>
+              <TextInput style={[st.in, st.inL]} placeholder="Your name (shown to your trainer)" value={myName} onChangeText={setMyName} onEndEditing={saveName} />
+              <Text style={st.sub}>Link a trainer: enter their invite code. They can then read your workouts and send plans. They can never edit your log.</Text>
+              <View style={st.row}>
+                <TextInput style={[st.in, st.inL]} autoCapitalize="characters" autoCorrect={false} placeholder="Invite code" value={trainerCode} onChangeText={setTrainerCode} />
+                <Pressable style={[st.tab, { width: 80 }]} onPress={linkTrainer}><Text style={st.tabT}>Link</Text></Pressable>
+              </View>
+              {links.trainers.map((t) => (
+                <View key={t.id} style={st.row}>
+                  <Text style={{ flex: 1 }}>Trainer: {t.name}</Text>
+                  <Pressable onPress={() => unlinkTrainer(t.id)}><Text style={{ color: c.warn }}>Unlink</Text></Pressable>
+                </View>
+              ))}
+              <Pressable style={st.btnS} onPress={() => setRole(profile.role === 'trainer' ? 'athlete' : 'trainer')}>
+                <Text style={st.link}>{profile.role === 'trainer' ? 'Turn off trainer mode' : "I'm a trainer (needs two-step verification)"}</Text>
+              </Pressable>
+              {profile.role === 'trainer' && <>
+                <Text>Your invite code: <Text style={{ fontWeight: '700' }} selectable>{profile.invite_code}</Text></Text>
+                <Pressable style={st.finish} onPress={() => setTab('trainer')}><Text style={st.btnT}>Open trainer view</Text></Pressable>
+              </>}
+            </View>
+          )}
           <View style={st.card}>
             <Text style={st.h}>Appearance</Text>
             <View style={st.row}>

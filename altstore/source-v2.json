@@ -19,6 +19,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.4.0",
+          "buildVersion": "5",
+          "date": "2026-12-12T03:30:00Z",
+          "localizedDescription": "Trainer view (link by invite code, see an athlete's week, send a new plan) and a weekly AI summary on the Insights tab.",
+          "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v2-1.4.0/LiftLogv2.ipa",
+          "size": 10558124,
+          "minOSVersion": "16.4"
+        },
+        {
           "version": "1.3.0",
           "buildVersion": "4",
           "date": "2026-12-12T03:00:00Z",
