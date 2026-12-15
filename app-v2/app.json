@@ -2,7 +2,7 @@
   "expo": {
     "name": "Lift Log v2",
     "slug": "liftlog",
-    "version": "1.9.0",
+    "version": "1.10.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -14,7 +14,7 @@
         "NSHealthShareUsageDescription": "Lift Log reads your Apple Watch and Health workouts to add them as cardio. It never writes to Health.",
         "CFBundleDisplayName": "Lift Log"
       },
-      "buildNumber": "12",
+      "buildNumber": "13",
       "entitlements": {
         "com.apple.security.application-groups": [
           "group.com.kalpsoni.liftlog.v2"

@@ -28,7 +28,7 @@ import { connectHealth, healthSupported, readWorkouts } from './src/health';
 import { HKWorkout, parseShortcutWorkouts, planImport } from './src/healthMap';
 import Welcome from './src/screens/Welcome';
 import { OAUTH, SSO } from './src/config';
-import { ExLog, finishSession, lastSets, markClean, mergePulled, prsFor, Rec, Session, shareText, stepDate, streak, upsertRecord } from './src/records';
+import { ExLog, finishSession, lastSets, markClean, mergePulled, prsFor, Rec, removeRecord, restDates, Session, shareText, stepDate, streak, upsertRecord } from './src/records';
 
 const iso = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 
@@ -263,6 +263,11 @@ function Main() {
   const setRows = (ei: number, r: SetRow[]) =>
     setDraft({ ...draft, [dayKey]: day.exercises.map((_, i) => (i === ei ? r : rows(i))) });
 
+  const isRest = restDates(recs).has(logDate);
+  const hasActivity = recs.some((r) => !r.deleted && (r.kind === 'session' || r.kind === 'cardio') && r.date === logDate);
+  const setRest_ = (on: boolean) => setRecs((cur) => (on
+    ? upsertRecord(cur, 'rest-' + logDate, 'wellness', logDate, { rest: true, source: 'Lift Log rest day' })
+    : removeRecord(cur, 'rest-' + logDate)));
   const addEx = (name: string) => { setCustom(addCustom(custom, name)); setNewEx(''); };
   const removeEx = (ei: number) => {
     setDraft({ ...draft, [PT_KEY]: custom.filter((_, i) => i !== ei).map((_, i) => rows(i < ei ? i : i + 1)) });
@@ -492,6 +497,12 @@ function Main() {
             </View>
             <Pressable accessibilityLabel="Next day" disabled={logDate === today} style={[st.btnS, logDate === today && { opacity: 0.3 }]} onPress={() => pickDate(stepDate(logDate, 1, today))}><Text style={[st.h, st.link]}>▶</Text></Pressable>
           </View>
+          {!hasActivity && (
+            <View style={[st.card, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
+              <Text style={[st.sub, { flex: 1 }]}>{isRest ? '😴 Rest day, your streak is safe.' : 'Is this a rest day?'}</Text>
+              <Pressable style={st.btnS} onPress={() => setRest_(!isRest)}><Text style={st.link}>{isRest ? 'Undo' : 'Yes, rest day'}</Text></Pressable>
+            </View>
+          )}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {plan.days.map((d) => (
               <Pressable key={d.key} onPress={() => setDayKey(d.key)} style={[st.chip, d.key === dayKey && st.chipOn]}>

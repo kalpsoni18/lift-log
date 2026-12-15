@@ -67,12 +67,16 @@ const addDay = (d: string, n: number) => new Date(new Date(d + 'T12:00:00').getT
 /**
  * Day streak: a day counts if it has a session or cardio. A day with nothing is a rest day, and does not break
  * the streak, when the day before had activity (the trainer's rule: rest the day after a session).
- * Two empty days in a row break it. Today only counts once logged, but an unlogged today never ends it early.
+ * A day the user marked as rest also never breaks it. Two empty days in a row break it. Today only counts once logged, but an unlogged today never ends it early.
  */
+/** Days the user marked as rest (stored as a wellness row `rest-<date>` with no recovery number, so insights ignore it). */
+export const restDates = (all: Rec[]) => new Set(all.filter((r) => r.kind === 'wellness' && !r.deleted && r.data?.rest).map((r) => r.date));
+
 export function streak(all: Rec[], today: string): { current: number; best: number } {
   const days = new Set(all.filter((r) => !r.deleted && (r.kind === 'session' || r.kind === 'cardio')).map((r) => r.date));
   if (!days.size) return { current: 0, best: 0 };
-  const rest = (d: string) => days.has(addDay(d, -1));
+  const marked = restDates(all);
+  const rest = (d: string) => marked.has(d) || days.has(addDay(d, -1));
   const first = [...days].sort()[0];
   const run = (from: string) => { // count backwards from `from`
     let n = 0;

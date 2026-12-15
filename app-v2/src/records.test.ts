@@ -1,6 +1,6 @@
 import { addCustom } from './plan';
 import { it, expect } from 'vitest';
-import { finishSession, shareText, Session, stepDate, streak } from './records';
+import { finishSession, restDates, shareText, Session, stepDate, streak } from './records';
 
 const s = (sets: any[], ts = 1): Session => ({ kind: 'session', date: '2026-12-10', day: 'CHEST', dayName: 'Chest & Shoulders', ts, ex: [{ name: 'Pec deck', sets }] });
 
@@ -54,4 +54,15 @@ it('stepDate goes back freely, never past today, and crosses month ends', () => 
   expect(stepDate('2026-12-14', -1, '2026-12-14')).toBe('2026-12-13');
   expect(stepDate('2026-12-14', 1, '2026-12-14')).toBe('2026-12-14');
   expect(stepDate('2026-12-01', -1, '2026-12-14')).toBe('2026-11-30');
+});
+
+it('streak: days marked as rest never break it; deleted markers do not count', () => {
+  const act = (date: string) => ({ id: 's' + date, kind: 'session', date, data: {}, deleted: false, client_updated_at: 1, dirty: false }) as any;
+  const rest = (date: string, deleted = false) => ({ id: 'rest-' + date, kind: 'wellness', date, data: { rest: true }, deleted, client_updated_at: 1, dirty: false }) as any;
+  const base = [act('2026-12-09'), act('2026-12-13')];
+  expect(streak(base, '2026-12-13').current).toBe(1); // 11 and 12 empty in a row
+  const marked = [...base, rest('2026-12-11'), rest('2026-12-12')];
+  expect(streak(marked, '2026-12-13')).toEqual({ current: 2, best: 2 });
+  expect(streak([...base, rest('2026-12-11'), rest('2026-12-12', true)], '2026-12-13').current).toBe(1);
+  expect([...restDates(marked)].sort()).toEqual(['2026-12-11', '2026-12-12']);
 });
