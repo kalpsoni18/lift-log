@@ -4,7 +4,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
-import { Plan, pickPlan, SEED_PLAN } from './src/plan';
+import { addCustom, Day, Ex, Plan, pickPlan, PT_KEY, SEED_PLAN } from './src/plan';
 import { supa } from './src/supa';
 import { EPOCH, pullPlan, pullRecords, pushDirty } from './src/sync';
 import { currentGate, enroll, removeFactor, verifiedFactorId, verify } from './src/mfa';
@@ -64,9 +64,12 @@ function Main() {
   const [plan, setPlan, planLoaded] = useStored<Plan>('plan', SEED_PLAN);
   const todayDay = plan.days.find((d) => d.weekday === new Date().getDay());
   const [dayKey, setDayKey] = useState(todayDay?.key ?? plan.days[0].key);
-  const day = plan.days.find((d) => d.key === dayKey) ?? plan.days[0];
   const [recs, setRecs, recsLoaded] = useStored<Rec[]>('records', []);
   const [draft, setDraft] = useStored<Record<string, SetRow[][]>>('draft:' + today, {});
+  const [custom, setCustom] = useStored<Ex[]>('pt:' + today, []); // today's trainer / custom session exercises
+  const [newEx, setNewEx] = useState('');
+  const ptDay: Day = { key: PT_KEY, name: 'Trainer session', weekday: -1, exercises: custom };
+  const day = dayKey === PT_KEY ? ptDay : plan.days.find((d) => d.key === dayKey) ?? plan.days[0];
   const [rest, setRest] = useState(0);
   const [tab, setTab] = useState<'log' | 'food' | 'cardio' | 'body' | 'insights' | 'history' | 'more' | 'trainer'>('log');
   const [email, setEmail] = useState('');
@@ -111,8 +114,8 @@ function Main() {
 
   // A different account signing in must not inherit (or upload) the previous account's data.
   const wipeLocal = async () => {
-    setRecs([]); setPlan(SEED_PLAN); setDraft({});
-    const keys = (await AsyncStorage.getAllKeys()).filter((k) => /^(lastPull|mfa|draft):/.test(k));
+    setRecs([]); setPlan(SEED_PLAN); setDraft({}); setCustom([]);
+    const keys = (await AsyncStorage.getAllKeys()).filter((k) => /^(lastPull|mfa|draft|pt):/.test(k));
     await AsyncStorage.multiRemove(keys);
   };
   const signOut = async () => { await doSync(); await supa.auth.signOut(); await wipeLocal(); await AsyncStorage.removeItem('uid'); setMsg('Signed out'); };
@@ -251,6 +254,12 @@ function Main() {
   const setRows = (ei: number, r: SetRow[]) =>
     setDraft({ ...draft, [dayKey]: day.exercises.map((_, i) => (i === ei ? r : rows(i))) });
 
+  const addEx = (name: string) => { setCustom(addCustom(custom, name)); setNewEx(''); };
+  const removeEx = (ei: number) => {
+    setDraft({ ...draft, [PT_KEY]: custom.filter((_, i) => i !== ei).map((_, i) => rows(i < ei ? i : i + 1)) });
+    setCustom(custom.filter((_, i) => i !== ei));
+  };
+
   const session = (): Session => ({
     kind: 'session', date: today, day: dayKey, dayName: day.name, ts: Date.now(),
     ex: day.exercises.map((x, i): ExLog => ({ name: x.name, sets: rows(i) })),
@@ -266,6 +275,7 @@ function Main() {
       if (prs.length) setBanner('New PR: ' + prs.map((p) => `${p.name} ${p.w} lb`).join(', '));
       setRecs((cur) => finishSession(cur, s));
       setDraft({ ...draft, [dayKey]: [] });
+      if (dayKey === PT_KEY) setCustom([]);
     }, 'Finish');
   };
 
@@ -472,13 +482,36 @@ function Main() {
                 <Text style={st.chipS}>{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.weekday] ?? ''}</Text>
               </Pressable>
             ))}
+            <Pressable onPress={() => setDayKey(PT_KEY)} style={[st.chip, dayKey === PT_KEY && st.chipOn]}>
+              <Text style={st.chipT}>Trainer session</Text>
+              <Text style={st.chipS}>custom</Text>
+            </Pressable>
           </View>
+          {dayKey === PT_KEY && (
+            <View style={st.card}>
+              <Text style={st.h}>Build your session</Text>
+              <Text style={st.sub}>Add exercises from your plan or type your own.</Text>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TextInput style={[st.in, st.inL, { flex: 1 }]} placeholder="exercise name" value={newEx} onChangeText={setNewEx} onSubmitEditing={() => addEx(newEx)} />
+                <Pressable style={[st.finish, { marginTop: 0, paddingHorizontal: 16 }]} onPress={() => addEx(newEx)}><Text style={st.btnT}>ADD</Text></Pressable>
+              </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                {[...new Set(plan.days.flatMap((d) => d.exercises.map((x) => x.name)))]
+                  .filter((n) => !custom.some((x) => x.name.toLowerCase() === n.toLowerCase())).map((n) => (
+                  <Pressable key={n} onPress={() => addEx(n)} style={st.chip}><Text style={st.chipT}>+ {n}</Text></Pressable>
+                ))}
+              </View>
+            </View>
+          )}
           {day.exercises.map((x, ei) => {
             const last = lastSets(recs, x.name, today);
             const rec = recommend(x.target, last?.sets);
             return (
               <View key={x.name + ei} style={st.card}>
-                <Text style={st.h}>{x.name}</Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={[st.h, { flex: 1 }]}>{x.name}</Text>
+                  {dayKey === PT_KEY && <Pressable accessibilityLabel={`Remove ${x.name}`} onPress={() => removeEx(ei)} style={{ padding: 6 }}><Text style={st.link}>✕</Text></Pressable>}
+                </View>
                 <Text style={st.sub}>Target {x.target}</Text>
                 {last && <Text style={st.sub}>Last {last.date}: {last.sets.map((s) => `${s.w}×${s.r}`).join(', ')}</Text>}
                 <Text style={[st.sub, st.link]}>{rec.text}</Text>

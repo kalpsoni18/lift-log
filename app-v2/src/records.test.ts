@@ -1,3 +1,4 @@
+import { addCustom } from './plan';
 import { it, expect } from 'vitest';
 import { finishSession, shareText, Session, streak } from './records';
 
@@ -35,4 +36,14 @@ it('PR: heavier than all earlier sessions, first time is not a PR, empty reps ig
   expect(prsFor(all, b)).toEqual([{ name: 'Row', w: 110, prev: 100 }]);
   expect(prsFor(all, c)).toEqual([]);
   expect(prCount(all, '2026-12-10', 30)).toBe(1);
+});
+
+
+it('addCustom adds once, ignores blanks and case duplicates', () => {
+  let l = addCustom([], '  Cable fly ');
+  expect(l.map((x) => x.name)).toEqual(['Cable fly']);
+  l = addCustom(l, 'cable FLY');
+  l = addCustom(l, '   ');
+  expect(l).toHaveLength(1);
+  expect(l[0].sets).toBe(3);
 });

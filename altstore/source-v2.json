@@ -19,6 +19,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.8.0",
+          "buildVersion": "11",
+          "date": "2026-12-14T21:30:00Z",
+          "localizedDescription": "Trainer / custom session in the Log tab: add exercises from your plan or type your own.",
+          "downloadURL": "https://github.com/kalpsoni18/lift-log/releases/download/v2-1.8.0/LiftLogv2.ipa",
+          "size": 10595688,
+          "minOSVersion": "16.4"
+        },
+        {
           "version": "1.7.1",
           "buildVersion": "10",
           "date": "2026-12-12T06:30:00Z",

@@ -38,3 +38,10 @@ export const SEED_PLAN: Plan = {
 
 /** Plan update applies only when version is higher. */
 export const pickPlan = (cur: Plan, incoming: Plan): Plan => (incoming.version > cur.version ? incoming : cur);
+
+/** Trainer / custom session: a virtual day whose exercises the user picks or types. Key matches v1 ("PT"). */
+export const PT_KEY = 'PT';
+export const customEx = (name: string): Ex => ({ name: name.trim(), sets: 3, target: '3 × 8–12' });
+/** Adds a custom exercise unless the name is empty or already there (case-insensitive). */
+export const addCustom = (list: Ex[], name: string): Ex[] =>
+  !name.trim() || list.some((x) => x.name.toLowerCase() === name.trim().toLowerCase()) ? list : [...list, customEx(name)];
