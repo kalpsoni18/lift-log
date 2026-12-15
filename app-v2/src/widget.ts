@@ -15,7 +15,7 @@ export function widgetPayload(recs: Rec[], plan: Plan, today: string) {
   const l = sessions[0];
   const vol = (r: Rec) => Math.round(r.data.ex.reduce((n: number, e: any) => n + e.sets.reduce((v: number, s: any) => v + (parseFloat(s.w) || 0) * (parseInt(s.r, 10) || 0), 0), 0));
   const mon = (() => { const d = new Date(today + 'T12:00:00'); return addDay(today, -((d.getDay() + 6) % 7)); })();
-  const st = streak(recs, plan.restDays ?? [0], today);
+  const st = streak(recs, today);
   return {
     v: 1, updated: new Date().toISOString(), planName: plan.name ?? '', weekTarget: plan.weekTarget || plan.days.length, schedule,
     sessions: sessions.slice(0, 30).map((s) => ({ date: s.date, name: s.data.dayName })),

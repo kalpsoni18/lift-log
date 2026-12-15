@@ -1,6 +1,6 @@
 import { addCustom } from './plan';
 import { it, expect } from 'vitest';
-import { finishSession, shareText, Session, streak } from './records';
+import { finishSession, shareText, Session, stepDate, streak } from './records';
 
 const s = (sets: any[], ts = 1): Session => ({ kind: 'session', date: '2026-12-10', day: 'CHEST', dayName: 'Chest & Shoulders', ts, ex: [{ name: 'Pec deck', sets }] });
 
@@ -16,13 +16,15 @@ it('share format', () => {
 });
 
 const day = (date: string): any => ({ id: date, kind: 'session', date, data: {}, deleted: false, client_updated_at: 1, dirty: false });
-it('streak: rest days do not break it, unlogged today does not end it', () => {
-  // Mon 7, Tue 8, (Wed 9 missed but is a rest day), Thu 10, Fri 11 logged
-  const all = ['2026-12-07', '2026-12-08', '2026-12-10', '2026-12-11'].map(day);
-  expect(streak(all, [3], '2026-12-11')).toEqual({ current: 4, best: 4 });
-  expect(streak(all, [3], '2026-12-12')).toEqual({ current: 4, best: 4 }); // today empty, yesterday counts
-  expect(streak(all, [], '2026-12-11').current).toBe(2); // Wed not a rest day: breaks it
-  expect(streak([], [0], '2026-12-11')).toEqual({ current: 0, best: 0 });
+it('streak: the empty day after a workout is a rest day; two empty days in a row break it', () => {
+  const day = (date: string, kind: 'session' | 'cardio' = 'session') => ({ id: kind[0] + date, kind, date, data: {}, deleted: false, client_updated_at: 1, dirty: false }) as any;
+  const all = ['2026-12-09', '2026-12-11', '2026-12-13'].map((d) => day(d)); // Wed, Fri, Sun with rest days between
+  expect(streak(all, '2026-12-13')).toEqual({ current: 3, best: 3 });
+  expect(streak(all, '2026-12-14')).toEqual({ current: 3, best: 3 }); // today is the rest day after Sunday
+  expect(streak(all, '2026-12-15').current).toBe(3); // first empty day is still rest, today not over
+  expect(streak(all, '2026-12-16').current).toBe(0); // two empty days in a row
+  expect(streak([...all, day('2026-12-15', 'cardio')], '2026-12-15').current).toBe(4); // cardio counts
+  expect(streak([], '2026-12-11')).toEqual({ current: 0, best: 0 });
 });
 
 import { prsFor, prCount } from './records';
@@ -46,4 +48,10 @@ it('addCustom adds once, ignores blanks and case duplicates', () => {
   l = addCustom(l, '   ');
   expect(l).toHaveLength(1);
   expect(l[0].sets).toBe(3);
+});
+
+it('stepDate goes back freely, never past today, and crosses month ends', () => {
+  expect(stepDate('2026-12-14', -1, '2026-12-14')).toBe('2026-12-13');
+  expect(stepDate('2026-12-14', 1, '2026-12-14')).toBe('2026-12-14');
+  expect(stepDate('2026-12-01', -1, '2026-12-14')).toBe('2026-11-30');
 });

@@ -39,7 +39,7 @@ export default function Insights({ plan, recs, today, readOnly, extra, signedIn 
   const sleep = sleepRecovery(recs);
   const n14 = sessionsIn(recs, today, 14);
   const prs30 = prCount(recs, today, 30);
-  const stk = streak(recs, plan.restDays ?? [0], today);
+  const stk = streak(recs, today);
   const week = sessionsIn(recs, today, 7);
   const tone = (l?: string) => (l === 'push' ? c.good : l === 'back off' ? c.warn : c.gold);
 

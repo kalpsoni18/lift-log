@@ -60,16 +60,19 @@ export const removeRecord = (all: Rec[], id: string, now = Date.now()): Rec[] =>
 
 export const live = (all: Rec[], kind: string) => all.filter((r) => r.kind === kind && !r.deleted);
 
+/** Moves an ISO date by n days, never past `max` (no logging into the future). */
+export const stepDate = (d: string, n: number, max: string) => { const r = addDay(d, n); return r > max ? max : r; };
 const addDay = (d: string, n: number) => new Date(new Date(d + 'T12:00:00').getTime() + n * 864e5).toISOString().slice(0, 10);
 
 /**
- * Day streak: a day counts if it has a session or cardio. Plan rest days never break it.
- * Today only counts once something is logged, but an unlogged today doesn't end yesterday's streak.
+ * Day streak: a day counts if it has a session or cardio. A day with nothing is a rest day, and does not break
+ * the streak, when the day before had activity (the trainer's rule: rest the day after a session).
+ * Two empty days in a row break it. Today only counts once logged, but an unlogged today never ends it early.
  */
-export function streak(all: Rec[], restWeekdays: number[], today: string): { current: number; best: number } {
+export function streak(all: Rec[], today: string): { current: number; best: number } {
   const days = new Set(all.filter((r) => !r.deleted && (r.kind === 'session' || r.kind === 'cardio')).map((r) => r.date));
   if (!days.size) return { current: 0, best: 0 };
-  const rest = (d: string) => restWeekdays.includes(new Date(d + 'T12:00:00').getDay());
+  const rest = (d: string) => days.has(addDay(d, -1));
   const first = [...days].sort()[0];
   const run = (from: string) => { // count backwards from `from`
     let n = 0;

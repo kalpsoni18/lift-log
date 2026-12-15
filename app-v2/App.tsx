@@ -28,7 +28,7 @@ import { connectHealth, healthSupported, readWorkouts } from './src/health';
 import { HKWorkout, parseShortcutWorkouts, planImport } from './src/healthMap';
 import Welcome from './src/screens/Welcome';
 import { OAUTH, SSO } from './src/config';
-import { ExLog, finishSession, lastSets, markClean, mergePulled, prsFor, Rec, Session, shareText, streak, upsertRecord } from './src/records';
+import { ExLog, finishSession, lastSets, markClean, mergePulled, prsFor, Rec, Session, shareText, stepDate, streak, upsertRecord } from './src/records';
 
 const iso = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 
@@ -64,9 +64,18 @@ function Main() {
   const [plan, setPlan, planLoaded] = useStored<Plan>('plan', SEED_PLAN);
   const todayDay = plan.days.find((d) => d.weekday === new Date().getDay());
   const [dayKey, setDayKey] = useState(todayDay?.key ?? plan.days[0].key);
+  const [pick, setPick] = useState<string | null>(null); // back-dated log date; null = today
+  const logDate = pick && pick < today ? pick : today;
+  const pickDate = (d: string) => {
+    setPick(d >= today ? null : d);
+    const wd = new Date(d + 'T12:00:00').getDay();
+    const match = plan.days.find((x) => x.weekday === wd);
+    if (dayKey !== PT_KEY && match) setDayKey(match.key);
+  };
+  const dateLabel = logDate === today ? 'Today' : logDate === stepDate(today, -1, today) ? 'Yesterday' : '';
   const [recs, setRecs, recsLoaded] = useStored<Rec[]>('records', []);
-  const [draft, setDraft] = useStored<Record<string, SetRow[][]>>('draft:' + today, {});
-  const [custom, setCustom] = useStored<Ex[]>('pt:' + today, []); // today's trainer / custom session exercises
+  const [draft, setDraft] = useStored<Record<string, SetRow[][]>>('draft:' + logDate, {});
+  const [custom, setCustom] = useStored<Ex[]>('pt:' + logDate, []); // today's trainer / custom session exercises
   const [newEx, setNewEx] = useState('');
   const ptDay: Day = { key: PT_KEY, name: 'Trainer session', weekday: -1, exercises: custom };
   const day = dayKey === PT_KEY ? ptDay : plan.days.find((d) => d.key === dayKey) ?? plan.days[0];
@@ -182,7 +191,7 @@ function Main() {
 
   useEffect(() => { if (rest <= 0) return; const t = setTimeout(() => setRest(rest - 1), 1000); return () => clearTimeout(t); }, [rest]);
 
-  const streakNow = streak(recs, plan.restDays ?? [0], today);
+  const streakNow = streak(recs, today);
   const [banner, setBanner] = useState('');
   const [health, setHealth, healthLoaded] = useStored<boolean>('health', false);
   const [healthMsg, setHealthMsg] = useState('');
@@ -261,14 +270,14 @@ function Main() {
   };
 
   const session = (): Session => ({
-    kind: 'session', date: today, day: dayKey, dayName: day.name, ts: Date.now(),
+    kind: 'session', date: logDate, day: dayKey, dayName: day.name, ts: Date.now(),
     ex: day.exercises.map((x, i): ExLog => ({ name: x.name, sets: rows(i) })),
   });
 
   const finish = () => {
     const s = session();
     const empty = s.ex.filter((x) => !x.sets.some((t) => t.w && t.r)).map((x) => x.name);
-    confirmDialog('Finish workout?', empty.length ? 'Unfinished:\n' + empty.join('\n') : 'All exercises logged.', () => {
+    confirmDialog('Finish workout?', (logDate !== today ? 'For ' + logDate + '\n' : '') + (empty.length ? 'Unfinished:\n' + empty.join('\n') : 'All exercises logged.'), () => {
       const next = finishSession(recsRef.current, s);
       const saved = next.find((r) => r.kind === 'session' && !r.deleted && r.data.date === s.date && r.data.day === s.day);
       const prs = saved ? prsFor(next, saved) : [];
@@ -475,6 +484,14 @@ function Main() {
               {' · '}🔥 {streakNow.current} day streak (best {streakNow.best})
             </Text>
           </View>
+          <View style={[st.card, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
+            <Pressable accessibilityLabel="Previous day" style={st.btnS} onPress={() => pickDate(stepDate(logDate, -1, today))}><Text style={[st.h, st.link]}>◀</Text></Pressable>
+            <View style={{ alignItems: 'center' }}>
+              <Text style={st.h}>{dateLabel || new Date(logDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</Text>
+              {logDate !== today && <Pressable onPress={() => pickDate(today)}><Text style={st.link}>Back to today</Text></Pressable>}
+            </View>
+            <Pressable accessibilityLabel="Next day" disabled={logDate === today} style={[st.btnS, logDate === today && { opacity: 0.3 }]} onPress={() => pickDate(stepDate(logDate, 1, today))}><Text style={[st.h, st.link]}>▶</Text></Pressable>
+          </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {plan.days.map((d) => (
               <Pressable key={d.key} onPress={() => setDayKey(d.key)} style={[st.chip, d.key === dayKey && st.chipOn]}>
@@ -504,7 +521,7 @@ function Main() {
             </View>
           )}
           {day.exercises.map((x, ei) => {
-            const last = lastSets(recs, x.name, today);
+            const last = lastSets(recs, x.name, logDate);
             const rec = recommend(x.target, last?.sets);
             return (
               <View key={x.name + ei} style={st.card}>
