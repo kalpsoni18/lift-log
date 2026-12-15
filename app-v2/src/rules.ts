@@ -18,3 +18,7 @@ export const shouldWipe = (storedUid: string | null, newUid: string) => !!stored
 export function checkPassword(p: string) {
   if (p.length < 10) throw new Error('Password must be at least 10 characters');
 }
+
+/** The morning question: once a day, before noon, only while the day is still undecided. */
+export const shouldAskRest = (o: { today: string; lastAsked: string | null; hour: number; hasActivity: boolean; isRest: boolean }) =>
+  o.hour < 12 && o.lastAsked !== o.today && !o.hasActivity && !o.isRest;

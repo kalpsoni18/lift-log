@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { mfaGate, assertCanUnlink, isEmail, shouldWipe, checkPassword } from './rules';
+import { mfaGate, assertCanUnlink, isEmail, shouldWipe, checkPassword, shouldAskRest } from './rules';
 
 it('mfa gate', () => {
   expect(mfaGate('athlete', false, 'aal1')).toBe('ok');
@@ -25,4 +25,13 @@ it('wipe only when another account signs in', () => {
 it('password min length 10', () => {
   expect(() => checkPassword('123456789')).toThrow();
   expect(() => checkPassword('1234567890')).not.toThrow();
+});
+
+it('morning rest question: once a day, mornings only, not when already decided', () => {
+  const base = { today: '2026-12-15', lastAsked: '2026-12-14', hour: 8, hasActivity: false, isRest: false };
+  expect(shouldAskRest(base)).toBe(true);
+  expect(shouldAskRest({ ...base, hour: 12 })).toBe(false);
+  expect(shouldAskRest({ ...base, lastAsked: '2026-12-15' })).toBe(false);
+  expect(shouldAskRest({ ...base, hasActivity: true })).toBe(false);
+  expect(shouldAskRest({ ...base, isRest: true })).toBe(false);
 });

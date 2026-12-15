@@ -20,6 +20,12 @@ export type Rec = { w: number | null; reps: number; text: string };
 export function recommend(target: string, last?: SetRow[]): Rec {
   const { lo, hi } = repRange(target);
   const sets = (last ?? []).map((s) => ({ w: parseFloat(s.w), r: parseInt(s.r, 10) })).filter((s) => s.w > 0 && s.r > 0);
+  // Bodyweight sets are stored as weight "0": progress the reps.
+  const bw = (last ?? []).filter((s) => s.w === '0').map((s) => parseInt(s.r, 10)).filter((r) => r > 0);
+  if (!sets.length && bw.length) {
+    const reps = Math.min(hi, Math.max(...bw) + 1);
+    return { w: 0, reps, text: `Bodyweight × ${reps}` };
+  }
   if (!sets.length) return { w: null, reps: hi, text: `Pick a weight you can lift for ${hi} reps with 1–2 in the tank` };
   const W = Math.max(...sets.map((s) => s.w));
   const top = sets.filter((s) => s.w === W);

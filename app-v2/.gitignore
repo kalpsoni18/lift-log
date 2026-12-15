@@ -40,5 +40,4 @@ yarn-error.*
 /ios
 /android
 out/
-ios/
 package-lock.json

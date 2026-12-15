@@ -9,7 +9,7 @@ import { supa } from './src/supa';
 import { EPOCH, pullPlan, pullRecords, pushDirty } from './src/sync';
 import { currentGate, enroll, removeFactor, verifiedFactorId, verify } from './src/mfa';
 import { handleAuthUrl, linkProvider, Provider, sendMagicLink, sendPasswordReset, setNewPassword, signInWithCompanySSO, signInWithProvider, signOutEverywhere, unlinkProvider } from './src/auth';
-import { Gate, shouldWipe } from './src/rules';
+import { Gate, shouldAskRest, shouldWipe } from './src/rules';
 import { recommend, restFor, SetRow } from './src/recommend';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
@@ -21,7 +21,7 @@ import Food from './src/screens/Food';
 import Cardio from './src/screens/Cardio';
 import Body from './src/screens/Body';
 import Insights from './src/screens/Insights';
-import { pushWidget, widgetPayload } from './src/widget';
+import { pushWidget, scheduleMorningReminder, widgetPayload } from './src/widget';
 import Trainer from './src/screens/Trainer';
 import { callFn, trainerApi } from './src/api';
 import { connectHealth, healthSupported, readWorkouts } from './src/health';
@@ -258,6 +258,22 @@ function Main() {
   const unlinkTrainer = (id: string) => run(async () => { await trainerApi({ action: 'unlink', trainerId: id }); await loadProfile(); setMsg('Trainer unlinked'); });
   useEffect(() => { if (!banner) return; const t = setTimeout(() => setBanner(''), 6000); return () => clearTimeout(t); }, [banner]);
   useEffect(() => { if (ready) pushWidget(widgetPayload(recs, plan, today)).catch(() => {}); }, [recs, plan, today, ready]);
+  // Morning: an 8 am notification, plus one question on the first open of the day. Waits for data so a logged day is not asked about.
+  useEffect(() => { if (ready) scheduleMorningReminder().catch(() => {}); }, [ready]);
+  useEffect(() => {
+    if (!ready || !(signedIn || guest)) return;
+    const t = setTimeout(async () => {
+      const lastAsked = await AsyncStorage.getItem('askedRest');
+      const all = recsRef.current;
+      const ask = shouldAskRest({ today, lastAsked, hour: new Date().getHours(), isRest: restDates(all).has(today),
+        hasActivity: all.some((r) => !r.deleted && (r.kind === 'session' || r.kind === 'cardio') && r.date === today) });
+      if (!ask) return;
+      await AsyncStorage.setItem('askedRest', today);
+      confirmDialog('Is today a rest day?', 'Mark it and your streak stays safe.',
+        () => setRecs((cur) => upsertRecord(cur, 'rest-' + today, 'wellness', today, { rest: true, source: 'Lift Log rest day' })), 'Yes, rest day');
+    }, 2500); // lets the first sync land before asking
+    return () => clearTimeout(t);
+  }, [ready, signedIn, guest, today]);
   const rows = (ei: number): SetRow[] =>
     draft[dayKey]?.[ei] ?? Array.from({ length: day.exercises[ei].sets }, () => ({ w: '', r: '' }));
   const setRows = (ei: number, r: SetRow[]) =>
@@ -541,17 +557,19 @@ function Main() {
                   {dayKey === PT_KEY && <Pressable accessibilityLabel={`Remove ${x.name}`} onPress={() => removeEx(ei)} style={{ padding: 6 }}><Text style={st.link}>✕</Text></Pressable>}
                 </View>
                 <Text style={st.sub}>Target {x.target}</Text>
-                {last && <Text style={st.sub}>Last {last.date}: {last.sets.map((s) => `${s.w}×${s.r}`).join(', ')}</Text>}
+                {last && <Text style={st.sub}>Last {last.date}: {last.sets.map((s) => `${s.w === '0' ? 'BW' : s.w}×${s.r}`).join(', ')}</Text>}
                 <Text style={[st.sub, st.link]}>{rec.text}</Text>
                 {rows(ei).map((s, si) => (
                   <View key={si} style={st.row}>
                     <Text style={st.num}>{si + 1}</Text>
-                    <TextInput style={st.in} keyboardType="decimal-pad" placeholder="lb" value={s.w}
+                    <Pressable accessibilityLabel={`Bodyweight set ${si + 1}`} accessibilityState={{ selected: s.w === '0' }} style={[st.btnS, s.w === '0' && st.chipOn]}
+                      onPress={() => setRows(ei, rows(ei).map((q, k) => (k === si ? { ...q, w: q.w === '0' ? '' : '0' } : q)))}><Text style={st.link}>BW</Text></Pressable>
+                    <TextInput style={st.in} keyboardType="decimal-pad" placeholder="lb" value={s.w === '0' ? 'BW' : s.w} editable={s.w !== '0'}
                       onChangeText={(w) => setRows(ei, rows(ei).map((q, i) => (i === si ? { ...q, w } : q)))} />
                     <TextInput style={st.in} keyboardType="number-pad" placeholder="reps" value={s.r}
                       onChangeText={(r) => setRows(ei, rows(ei).map((q, i) => (i === si ? { ...q, r } : q)))} />
                     <Pressable accessibilityLabel={`Complete set ${si + 1}`} style={[st.done, !!s.w && !!s.r && st.doneOn]} onPress={() => {
-                      if (!s.w && !s.r && rec.w) setRows(ei, rows(ei).map((q, i) => (i === si ? { w: String(rec.w), r: String(rec.reps) } : q)));
+                      if (!s.w && !s.r && rec.w !== null) setRows(ei, rows(ei).map((q, i) => (i === si ? { w: String(rec.w), r: String(rec.reps) } : q)));
                       setRest(restFor(x.target));
                     }}><Text style={{ color: s.w && s.r ? '#fff' : c.sub, fontSize: 18 }}>✓</Text></Pressable>
                   </View>

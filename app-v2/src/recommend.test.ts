@@ -23,3 +23,8 @@ describe('recommend', () => {
     expect(recommend('4 × 10–15', [{ w: '80', r: '15' }, { w: '80', r: '12' }])).toMatchObject({ w: 80, reps: 15 });
   });
 });
+
+it('bodyweight sets (weight 0) progress reps instead of asking for a weight', () => {
+  expect(recommend('3 × 8–12', [{ w: '0', r: '10' }])).toEqual({ w: 0, reps: 11, text: 'Bodyweight × 11' });
+  expect(recommend('3 × 8–12', [{ w: '0', r: '15' }]).reps).toBe(12);
+});

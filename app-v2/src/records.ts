@@ -30,7 +30,7 @@ export function lastSets(all: Rec[], name: string, date: string): { date: string
 /** WhatsApp format: no emojis, no totals. */
 export function shareText(s: Session): string {
   const d = new Date(s.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
-  const body = s.ex.map((x, i) => `*${i + 1}. ${x.name}*\n` + x.sets.map((t, j) => `   • Set ${j + 1}: ${t.w} lb × ${t.r} reps`).join('\n')).join('\n\n');
+  const body = s.ex.map((x, i) => `*${i + 1}. ${x.name}*\n` + x.sets.map((t, j) => `   • Set ${j + 1}: ${t.w === '0' ? 'Bodyweight' : t.w + ' lb'} × ${t.r} reps`).join('\n')).join('\n\n');
   return `*Today's Logged Workout*\n${s.dayName} · ${d}\n\n${body}`;
 }
 

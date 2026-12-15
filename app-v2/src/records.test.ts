@@ -66,3 +66,7 @@ it('streak: days marked as rest never break it; deleted markers do not count', (
   expect(streak([...base, rest('2026-12-11'), rest('2026-12-12', true)], '2026-12-13').current).toBe(1);
   expect([...restDates(marked)].sort()).toEqual(['2026-12-11', '2026-12-12']);
 });
+
+it('share text writes Bodyweight for weight 0', () => {
+  expect(shareText(s([{ w: '0', r: '20' }]))).toContain('Set 1: Bodyweight × 20 reps');
+});

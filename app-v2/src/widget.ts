@@ -26,7 +26,10 @@ export function widgetPayload(recs: Rec[], plan: Plan, today: string) {
   };
 }
 
-const native = Platform.OS === 'ios' ? requireOptionalNativeModule<{ update: (json: string) => Promise<string[]> }>('WidgetBridge') : null;
+const native = Platform.OS === 'ios' ? requireOptionalNativeModule<{ update: (json: string) => Promise<string[]>; morningReminder: (hour: number) => Promise<boolean> }>('WidgetBridge') : null;
 
 /** Hands the summary to the home-screen widget. Resolves to the app groups written; no-op where there is no widget. */
 export const pushWidget = (payload: object): Promise<string[]> => (native ? native.update(JSON.stringify(payload)) : Promise.resolve([]));
+
+/** Daily local notification asking about a rest day. Asks iOS permission the first time; no-op off iOS. */
+export const scheduleMorningReminder = (hour = 8): Promise<boolean> => (native ? native.morningReminder(hour) : Promise.resolve(false));
